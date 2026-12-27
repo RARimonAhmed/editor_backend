@@ -15,7 +15,7 @@ export const EFFECT_TYPES = [
   'frostedGlass', 'oldFilm', 'crt', 'tvStatic', 'blockGlitch', 'hologram', 'ledWall', 'emboss', 'godRays',
   'anamorphic', 'colorPop', 'solarize', 'dither', 'crossStitch', 'hexMosaic', 'comic', 'prism', 'spotlight',
   'infiniteZoom', 'liquid', 'strips', 'beatZoom', 'ghosts', 'rainbow', 'rainGlass', 'frostEdge', 'burnEdge',
-  'letterbox', 'blurFrame',
+  'letterbox', 'blurFrame', 'skinSmooth', 'arc',
 ] as const;
 export const TRANSITION_TYPES = [
   'crossDissolve', 'fade', 'dipToBlack', 'dipToWhite', 'dipToColor', 'wipeLeft', 'wipeRight', 'wipeUp', 'wipeDown',
