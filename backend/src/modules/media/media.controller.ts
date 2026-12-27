@@ -271,6 +271,54 @@ export class MediaController {
     const assets = await mediaService.listAssets(userId, projectId);
     return reply.status(200).send(createSuccessResponse(assets, { total: assets.length }));
   }
+
+  // ============================================================================
+  // SECURE DOWNLOAD, STREAM, & SIGNED URLS
+  // ============================================================================
+  async getDownload(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
+    const userId = request.user!.userId;
+    const asset = await mediaService.getById(userId, request.params.id);
+    const downloadUrl = asset.downloadUrl;
+    return reply.status(200).send(
+      createSuccessResponse({
+        id: asset.id,
+        downloadUrl,
+        fileName: asset.name,
+        mimeType: asset.mimeType,
+        fileSizeBytes: asset.fileSizeBytes,
+      })
+    );
+  }
+
+  async getStream(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) {
+    const userId = request.user!.userId;
+    const asset = await mediaService.getById(userId, request.params.id);
+    const streamUrl = asset.proxy?.proxyUrl || asset.downloadUrl;
+    return reply.status(200).send(
+      createSuccessResponse({
+        id: asset.id,
+        streamUrl,
+        proxyAvailable: Boolean(asset.proxy),
+        durationSeconds: asset.durationSeconds,
+      })
+    );
+  }
+
+  async getSignedUrl(
+    request: FastifyRequest<{ Params: { id: string }; Body?: { expiresInSeconds?: number } }>,
+    reply: FastifyReply
+  ) {
+    const userId = request.user!.userId;
+    const asset = await mediaService.getById(userId, request.params.id);
+    return reply.status(200).send(
+      createSuccessResponse({
+        id: asset.id,
+        signedUrl: asset.downloadUrl,
+        expiresInSeconds: request.body?.expiresInSeconds || 3600,
+        fileKey: asset.fileKey,
+      })
+    );
+  }
 }
 
 export const mediaController = new MediaController();

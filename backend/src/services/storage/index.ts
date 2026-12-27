@@ -81,12 +81,17 @@ export const ALLOWED_STORAGE_MIME_TYPES = new Set([
   'image/webp',
   'image/gif',
   'image/svg+xml',
+  'image/tiff',
+  'image/bmp',
   // Project data & subtitles
   'application/json',
   'application/octet-stream',
+  'application/zip',
+  'application/x-zip-compressed',
   'text/plain',
   'text/vtt',
   'application/x-subrip',
+  'application/x-lut',
   // Fonts & Creative Assets
   'font/woff2',
   'font/woff',

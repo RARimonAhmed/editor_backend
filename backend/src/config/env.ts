@@ -4,6 +4,13 @@ import { z } from 'zod';
 // Load .env file if present
 dotenv.config();
 
+/** Dev/test-only admin key. Never accepted in production (see adminApiKey()). */
+export const DEV_ADMIN_API_KEY = 'adm_super_secret_production_key_32bytes';
+
+// z.coerce.boolean() turns the string "false" into true; parse env flags explicitly.
+const envBool = () =>
+  z.preprocess((v) => (typeof v === 'string' ? ['1', 'true', 'yes', 'on'].includes(v.trim().toLowerCase()) : v), z.boolean());
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -28,14 +35,14 @@ const envSchema = z
     DATABASE_POOL_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
     DATABASE_POOL_CONN_TIMEOUT_MS: z.coerce.number().int().positive().default(5000),
     DATABASE_STATEMENT_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
-    DATABASE_SSL: z.coerce.boolean().default(false),
-    DATABASE_SSL_REJECT_UNAUTHORIZED: z.coerce.boolean().default(true),
+    DATABASE_SSL: envBool().default(false),
+    DATABASE_SSL_REJECT_UNAUTHORIZED: envBool().default(true),
     DATABASE_SSL_CA: z.string().optional(),
 
     // Redis
     REDIS_URL: z.string().default('redis://localhost:6379'),
-    REDIS_ENABLE_FALLBACK: z.coerce.boolean().default(false),
-    REDIS_TLS: z.coerce.boolean().default(false),
+    REDIS_ENABLE_FALLBACK: envBool().default(false),
+    REDIS_TLS: envBool().default(false),
     REDIS_CONNECT_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
     REDIS_MAX_RETRIES: z.coerce.number().int().positive().default(5),
 
@@ -46,19 +53,22 @@ const envSchema = z
     STORAGE_BUCKET: z.string().default('my-editor-assets'),
     STORAGE_ACCESS_KEY: z.string().default('minioadmin'),
     STORAGE_SECRET_KEY: z.string().default('minioadmin'),
-    STORAGE_FORCE_PATH_STYLE: z.coerce.boolean().default(true),
+    STORAGE_FORCE_PATH_STYLE: envBool().default(true),
     STORAGE_PUBLIC_URL_PREFIX: z.string().default('http://localhost:9000/my-editor-assets'),
     STORAGE_TEMP_PREFIX: z.string().default('temp/'),
     STORAGE_FINAL_PREFIX: z.string().default('projects/'),
     STORAGE_MAX_UPLOAD_SIZE_BYTES: z.coerce.number().int().positive().default(5368709120), // 5GB max upload
 
     // Development & Fallback Flags
-    ALLOW_DEV_FALLBACKS: z.coerce.boolean().default(false),
+    ALLOW_DEV_FALLBACKS: envBool().default(false),
 
     // AI Providers
     AI_DEFAULT_PROVIDER: z.enum(['mock', 'openai', 'gemini']).default('mock'),
     OPENAI_API_KEY: z.string().optional(),
     GEMINI_API_KEY: z.string().optional(),
+
+    // Stock photos and videos, a free key from pexels.com/api
+    PEXELS_API_KEY: z.string().optional(),
 
     // Worker
     WORKER_CONCURRENCY: z.coerce.number().int().positive().default(5),
@@ -70,6 +80,7 @@ const envSchema = z
     STRIPE_SECRET_KEY: z.string().optional(),
     STRIPE_WEBHOOK_SECRET: z.string().optional(),
     INTERNAL_WEBHOOK_SECRET: z.string().default('internal_worker_secret_key_for_callbacks'),
+    ADMIN_API_KEY: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     // STRICT PRODUCTION CONTROLS
@@ -114,6 +125,22 @@ const envSchema = z
         });
       }
 
+      if (data.ADMIN_API_KEY !== undefined && (data.ADMIN_API_KEY.length < 32 || data.ADMIN_API_KEY === DEV_ADMIN_API_KEY)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ADMIN_API_KEY'],
+          message: 'FATAL: ADMIN_API_KEY must be at least 32 characters and not the dev default in production (leave unset to disable key login).',
+        });
+      }
+
+      if (data.INTERNAL_WEBHOOK_SECRET === 'internal_worker_secret_key_for_callbacks') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['INTERNAL_WEBHOOK_SECRET'],
+          message: 'FATAL: INTERNAL_WEBHOOK_SECRET must be set to a non-default value in production.',
+        });
+      }
+
       if (data.STORAGE_DRIVER === 's3' && (data.STORAGE_ACCESS_KEY === 'minioadmin' || data.STORAGE_SECRET_KEY === 'minioadmin')) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -137,3 +164,8 @@ export function loadEnvConfig(customEnv?: Record<string, string | undefined>): E
 
 export const env = loadEnvConfig();
 
+
+/** The admin API key, or null when key login is disabled (production without ADMIN_API_KEY). */
+export function adminApiKey(): string | null {
+  return env.ADMIN_API_KEY ?? (env.NODE_ENV === 'production' ? null : DEV_ADMIN_API_KEY);
+}

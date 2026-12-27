@@ -115,5 +115,67 @@ export async function collaborationRoutes(fastify: FastifyInstance) {
       },
       collaborationController.revokeShareLink.bind(collaborationController)
     );
+
+    // Presence routes
+    authScope.get(
+      '/projects/:id/presence',
+      {
+        schema: {
+          description: 'Get list of active collaborator presences and cursors in project room',
+          tags: ['Project Collaboration'],
+          security: [{ bearerAuth: [] }],
+        },
+      },
+      collaborationController.getPresence.bind(collaborationController)
+    );
+
+    authScope.post(
+      '/projects/:id/presence/heartbeat',
+      {
+        schema: {
+          description: 'Send presence heartbeat with active track ID and playhead cursor position',
+          tags: ['Project Collaboration'],
+          security: [{ bearerAuth: [] }],
+        },
+      },
+      collaborationController.heartbeat.bind(collaborationController)
+    );
+
+    // Review & Approval Workflow
+    authScope.post(
+      '/projects/:id/review/submit',
+      {
+        schema: {
+          description: 'Submit project for stakeholder or client review',
+          tags: ['Project Collaboration'],
+          security: [{ bearerAuth: [] }],
+        },
+      },
+      collaborationController.submitReview.bind(collaborationController)
+    );
+
+    authScope.post(
+      '/projects/:id/review/decision',
+      {
+        schema: {
+          description: 'Record reviewer decision (APPROVED or CHANGES_REQUESTED) with feedback',
+          tags: ['Project Collaboration'],
+          security: [{ bearerAuth: [] }],
+        },
+      },
+      collaborationController.decideReview.bind(collaborationController)
+    );
+
+    authScope.get(
+      '/projects/:id/review/status',
+      {
+        schema: {
+          description: 'Retrieve current review status, history, approver signature, and feedback',
+          tags: ['Project Collaboration'],
+          security: [{ bearerAuth: [] }],
+        },
+      },
+      collaborationController.getReviewStatus.bind(collaborationController)
+    );
   });
 }

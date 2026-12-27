@@ -106,6 +106,10 @@ export class MediaIntelligenceController {
     const userId = request.user!.userId;
     const assetId = paramParse.data.id;
 
+    // Strict ownership validation: User must own the media asset to analyze it
+    const { mediaService } = await import('../media.service.js');
+    await mediaService.getById(assetId, userId);
+
     const { aiJobService } = await import('../../ai/jobs/ai-job.service.js');
     const { job } = await aiJobService.createJob(userId, {
       type: 'media_analysis',

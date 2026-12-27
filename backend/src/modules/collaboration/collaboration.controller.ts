@@ -113,6 +113,65 @@ export class CollaborationController {
       data: result,
     });
   }
+
+  // ============================================================================
+  // PRESENCE
+  // ============================================================================
+  async getPresence(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply): Promise<void> {
+    const { presenceService } = await import('./presence.service.js');
+    const result = presenceService.getPresence(request.params.id);
+    reply.status(200).send({ success: true, data: result });
+  }
+
+  async heartbeat(
+    request: FastifyRequest<{
+      Params: { id: string };
+      Body?: { name?: string; avatarUrl?: string; role?: string; cursorTimecode?: number; activeTrackId?: string };
+    }>,
+    reply: FastifyReply
+  ): Promise<void> {
+    const userId = request.user!.userId;
+    const { presenceService } = await import('./presence.service.js');
+    const user = presenceService.heartbeat(request.params.id, userId, request.body);
+    reply.status(200).send({ success: true, data: user });
+  }
+
+  // ============================================================================
+  // REVIEW & APPROVAL WORKFLOW
+  // ============================================================================
+  async submitReview(
+    request: FastifyRequest<{ Params: { id: string }; Body?: { notes?: string } }>,
+    reply: FastifyReply
+  ): Promise<void> {
+    const userId = request.user!.userId;
+    const { reviewService } = await import('../projects/review/review.service.js');
+    const result = await reviewService.submitForReview(request.params.id, userId, request.body?.notes);
+    reply.status(200).send({ success: true, data: result });
+  }
+
+  async decideReview(
+    request: FastifyRequest<{
+      Params: { id: string };
+      Body: { decision: 'APPROVED' | 'CHANGES_REQUESTED'; feedback?: string };
+    }>,
+    reply: FastifyReply
+  ): Promise<void> {
+    const userId = request.user!.userId;
+    const { decision, feedback } = request.body;
+    const { reviewService } = await import('../projects/review/review.service.js');
+    const result = await reviewService.decideReview(request.params.id, userId, decision, feedback);
+    reply.status(200).send({ success: true, data: result });
+  }
+
+  async getReviewStatus(
+    request: FastifyRequest<{ Params: { id: string } }>,
+    reply: FastifyReply
+  ): Promise<void> {
+    const userId = request.user!.userId;
+    const { reviewService } = await import('../projects/review/review.service.js');
+    const result = await reviewService.getReviewStatus(request.params.id, userId);
+    reply.status(200).send({ success: true, data: result });
+  }
 }
 
 export const collaborationController = new CollaborationController();

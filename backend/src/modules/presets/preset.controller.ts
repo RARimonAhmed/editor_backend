@@ -39,6 +39,55 @@ export class PresetController {
     const preset = presetService.getPresetById(id, query.platform);
     return reply.status(200).send(createSuccessResponse(preset));
   }
+
+  /**
+   * POST /api/v1/presets/compile
+   * Validates effect and compiles safely without allowing arbitrary executable code
+   */
+  async compileEffect(request: FastifyRequest, reply: FastifyReply) {
+    const body = request.body as { id: string; version?: number; parameters?: Record<string, any> };
+    if (!body || !body.id) {
+      throw new ValidationError('Effect preset ID is required');
+    }
+    const compiled = presetService.validateAndCompileEffect(body);
+    return reply.status(200).send(createSuccessResponse(compiled));
+  }
+
+  /**
+   * POST /api/v1/presets/lut/upload
+   * LUT upload -> validation -> metadata -> preview -> storage -> version -> publish
+   */
+  async uploadLut(request: FastifyRequest, reply: FastifyReply) {
+    const userId = request.user?.userId || 'system';
+    const body = request.body as any;
+    if (!body || !body.name || !body.buffer) {
+      throw new ValidationError('LUT name and file buffer are required');
+    }
+
+    const buffer = Buffer.isBuffer(body.buffer)
+      ? body.buffer
+      : Buffer.from(body.buffer, typeof body.buffer === 'string' && body.buffer.startsWith('data:') ? 'base64' : 'utf8');
+
+    const lutPreset = await presetService.uploadLut(userId, {
+      name: body.name,
+      filename: body.filename || `${body.name}.cube`,
+      buffer,
+      category: body.category || 'cinematic',
+      isPremium: Boolean(body.isPremium),
+    });
+
+    return reply.status(201).send(createSuccessResponse(lutPreset));
+  }
+
+  /**
+   * GET /api/v1/presets/color
+   * Expose color presets & LUTs to Flutter
+   */
+  async getColorPresets(request: FastifyRequest, reply: FastifyReply) {
+    const query = (request.query || {}) as { platform?: PlatformId };
+    const items = presetService.getColorPresets(query.platform);
+    return reply.status(200).send(createSuccessResponse(items, { total: items.length }));
+  }
 }
 
 export const presetController = new PresetController();

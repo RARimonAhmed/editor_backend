@@ -42,7 +42,10 @@ export type RealtimeEventType =
   | 'render:cancelling'
   | 'render:cancelled'
   | 'render:completed'
-  | 'render:failed';
+  | 'render:failed'
+  | 'presence_update'
+  | 'user_left'
+  | 'review_status_changed';
 
 export const REALTIME_EVENTS = {
   RENDER_JOB_CREATED: 'render_job_created',

@@ -653,3 +653,89 @@ export interface UpdateOperationalSettingsDto {
   maxConcurrency?: number;
 }
 
+// Day 10 - Command 47: Creative Content Admin Studio Types
+export type CreativeAssetCategory =
+  | 'template'
+  | 'effect'
+  | 'transition'
+  | 'motion_graphics'
+  | 'sticker'
+  | 'font'
+  | 'music'
+  | 'sfx'
+  | 'lut';
+
+export type CreativeAssetLifecycleStatus = 'draft' | 'review' | 'published' | 'disabled';
+
+export interface AdminCreativeAssetView {
+  id: string;
+  type: CreativeAssetCategory;
+  category: string;
+  name: string;
+  description: string;
+  tags: string[];
+  status: CreativeAssetLifecycleStatus;
+  isFeatured: boolean;
+  version: number;
+  fileSizeBytes: number;
+  format: string;
+  thumbnailUrl?: string;
+  previewUrl?: string;
+  downloadUrl?: string;
+  storageKey?: string;
+  licenseType: string;
+  authorName: string;
+  minEditorVersion: string;
+  metadata?: Record<string, any>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminAiModelConfig {
+  id: string;
+  name: string;
+  capabilities: string[];
+  costPerCallUsd: number;
+  costPer1kTokensUsd: number;
+  creditCost: number;
+  enabled: boolean;
+}
+
+export interface AdminAiProviderView {
+  id: string;
+  name: string;
+  status: 'active' | 'degraded' | 'inactive';
+  priority: number;
+  isFallback: boolean;
+  timeoutMs: number;
+  maxRetries: number;
+  rateLimitRpm: number;
+  models: AdminAiModelConfig[];
+  updatedAt: string;
+}
+
+export interface AdminFeatureFlagView {
+  key: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  rolloutPercentage: number;
+  allowedRoles: string[];
+  updatedAt: string;
+}
+
+export interface AdminReportView {
+  id: string;
+  type: 'content_violation' | 'copyright' | 'system_error' | 'user_abuse';
+  targetType: 'project' | 'media' | 'comment' | 'user';
+  targetId: string;
+  reporterUserId: string;
+  status: 'pending' | 'resolved' | 'dismissed';
+  reason: string;
+  notes?: string;
+  resolvedBy?: string;
+  resolvedAt?: string;
+  createdAt: string;
+}
+
+

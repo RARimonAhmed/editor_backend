@@ -31,7 +31,14 @@ import {
   AdminSubscriptionsReport,
   AdminOperationalSettings,
   UpdateOperationalSettingsDto,
+  AdminCreativeAssetView,
+  AdminAiProviderView,
+  AdminFeatureFlagView,
+  AdminReportView,
+  CreativeAssetLifecycleStatus,
+  CreativeAssetCategory,
 } from './admin.types.js';
+import { mockCreativeAssets } from '../assets/asset.service.js';
 import { ffmpegService } from '../media/ffmpeg.service.js';
 import { realtimeService } from '../realtime/realtime.service.js';
 import { mockUsers, authService } from '../auth/auth.service.js';
@@ -3268,6 +3275,441 @@ export class AdminService {
 
     return { newBalance };
   }
+
+  // ============================================================================
+  // COMMAND 47: CREATIVE CONTENT ADMIN STUDIO (API & WORKFLOWS)
+  // ============================================================================
+
+  /**
+   * List Creative Assets with Filtering by Type, Category, Status, Tags, Search
+   */
+  async listCreativeAssets(query: {
+    type?: string;
+    category?: string;
+    status?: CreativeAssetLifecycleStatus;
+    search?: string;
+    isFeatured?: boolean;
+    page?: number;
+    limit?: number;
+  }): Promise<{ items: AdminCreativeAssetView[]; total: number; page: number; limit: number }> {
+    const page = Math.max(1, query.page || 1);
+    const limit = Math.min(100, Math.max(1, query.limit || 20));
+    const offset = (page - 1) * limit;
+
+    let items = Array.from(mockAdminCreativeAssets.values());
+
+    if (query.type) {
+      items = items.filter((a) => a.type === query.type);
+    }
+    if (query.category && query.category !== 'all') {
+      items = items.filter((a) => a.category.toLowerCase() === query.category!.toLowerCase());
+    }
+    if (query.status) {
+      items = items.filter((a) => a.status === query.status);
+    }
+    if (query.isFeatured !== undefined) {
+      items = items.filter((a) => a.isFeatured === query.isFeatured);
+    }
+    if (query.search) {
+      const q = query.search.toLowerCase();
+      items = items.filter(
+        (a) => a.name.toLowerCase().includes(q) || a.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    }
+
+    items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const total = items.length;
+    const paginated = items.slice(offset, offset + limit);
+
+    return { items: paginated, total, page, limit };
+  }
+
+  async getCreativeAsset(id: string): Promise<AdminCreativeAssetView> {
+    const asset = mockAdminCreativeAssets.get(id);
+    if (!asset) {
+      throw new NotFoundError(`Creative asset not found: ${id}`);
+    }
+    return asset;
+  }
+
+  async createCreativeAsset(
+    input: {
+      type: CreativeAssetCategory;
+      category?: string;
+      name: string;
+      description?: string;
+      tags?: string[];
+      status?: CreativeAssetLifecycleStatus;
+      isFeatured?: boolean;
+      format?: string;
+      fileSizeBytes?: number;
+      thumbnailUrl?: string;
+      previewUrl?: string;
+      downloadUrl?: string;
+      storageKey?: string;
+      licenseType?: string;
+      authorName?: string;
+      minEditorVersion?: string;
+      metadata?: Record<string, any>;
+    },
+    adminId = 'admin'
+  ): Promise<AdminCreativeAssetView> {
+    const id = `asset_${uuidv4()}`;
+    const now = new Date().toISOString();
+
+    const asset: AdminCreativeAssetView = {
+      id,
+      type: input.type,
+      category: input.category || 'General',
+      name: input.name,
+      description: input.description || '',
+      tags: input.tags || [],
+      status: input.status || 'draft',
+      isFeatured: Boolean(input.isFeatured),
+      version: 1,
+      fileSizeBytes: input.fileSizeBytes || 1024,
+      format: input.format || 'mp4',
+      thumbnailUrl: input.thumbnailUrl,
+      previewUrl: input.previewUrl,
+      downloadUrl: input.downloadUrl,
+      storageKey: input.storageKey || `system/creative/${input.type}/${id}`,
+      licenseType: input.licenseType || 'royalty_free',
+      authorName: input.authorName || 'TechXayan Creative Studio',
+      minEditorVersion: input.minEditorVersion || '1.0.0',
+      metadata: input.metadata || {},
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    mockAdminCreativeAssets.set(id, asset);
+    this.recordAuditLog('CREATIVE_ASSET_CREATED', adminId, { assetId: id, name: asset.name, type: asset.type });
+    logger.info({ id, name: asset.name, type: asset.type, status: asset.status }, 'Creative asset created by admin');
+    return asset;
+  }
+
+  async updateCreativeAsset(
+    id: string,
+    updates: Partial<AdminCreativeAssetView>,
+    adminId = 'admin'
+  ): Promise<AdminCreativeAssetView> {
+    const asset = await this.getCreativeAsset(id);
+    const now = new Date().toISOString();
+
+    if (updates.name !== undefined) asset.name = updates.name;
+    if (updates.description !== undefined) asset.description = updates.description;
+    if (updates.category !== undefined) asset.category = updates.category;
+    if (updates.tags !== undefined) asset.tags = updates.tags;
+    if (updates.isFeatured !== undefined) asset.isFeatured = updates.isFeatured;
+    if (updates.status !== undefined) asset.status = updates.status;
+    if (updates.metadata !== undefined) asset.metadata = { ...asset.metadata, ...updates.metadata };
+
+    asset.updatedAt = now;
+    mockAdminCreativeAssets.set(id, asset);
+    this.recordAuditLog('CREATIVE_ASSET_UPDATED', adminId, { assetId: id, updates });
+    return asset;
+  }
+
+  async publishCreativeAsset(id: string, adminId = 'admin'): Promise<AdminCreativeAssetView> {
+    const asset = await this.getCreativeAsset(id);
+    asset.status = 'published';
+    asset.updatedAt = new Date().toISOString();
+    mockAdminCreativeAssets.set(id, asset);
+    this.recordAuditLog('CREATIVE_ASSET_PUBLISHED', adminId, { assetId: id, name: asset.name });
+    logger.info({ id, name: asset.name }, 'Creative asset published to user catalog');
+    return asset;
+  }
+
+  async disableCreativeAsset(id: string, adminId = 'admin'): Promise<AdminCreativeAssetView> {
+    const asset = await this.getCreativeAsset(id);
+    asset.status = 'disabled';
+    asset.updatedAt = new Date().toISOString();
+    mockAdminCreativeAssets.set(id, asset);
+    this.recordAuditLog('CREATIVE_ASSET_DISABLED', adminId, { assetId: id, name: asset.name });
+    logger.info({ id, name: asset.name }, 'Creative asset disabled from user catalog');
+    return asset;
+  }
+
+  async toggleFeatureCreativeAsset(id: string, isFeatured?: boolean, adminId = 'admin'): Promise<AdminCreativeAssetView> {
+    const asset = await this.getCreativeAsset(id);
+    const resolvedFeatured = typeof isFeatured === 'boolean' ? isFeatured : !asset.isFeatured;
+    asset.isFeatured = resolvedFeatured;
+    asset.updatedAt = new Date().toISOString();
+    mockAdminCreativeAssets.set(id, asset);
+    this.recordAuditLog('CREATIVE_ASSET_FEATURED_TOGGLED', adminId, { assetId: id, isFeatured: resolvedFeatured });
+    return asset;
+  }
+
+  async deleteCreativeAsset(id: string, adminId = 'admin'): Promise<{ deleted: boolean; id: string; success: boolean; deletedId: string }> {
+    const asset = await this.getCreativeAsset(id);
+    mockAdminCreativeAssets.delete(id);
+    this.recordAuditLog('CREATIVE_ASSET_DELETED', adminId, { assetId: id, name: asset.name, type: asset.type });
+    logger.info({ id, name: asset.name }, 'Creative asset deleted safely');
+    return { deleted: true, id, success: true, deletedId: id };
+  }
+
+  // ============================================================================
+  // AI PROVIDERS, MODELS, & COST CONTROLS
+  // ============================================================================
+
+  async listAiProviders(): Promise<AdminAiProviderView[]> {
+    return Array.from(mockAdminAiProviders.values());
+  }
+
+  async updateAiProvider(
+    id: string,
+    updates: Partial<AdminAiProviderView>,
+    adminId = 'admin'
+  ): Promise<AdminAiProviderView> {
+    const provider = mockAdminAiProviders.get(id);
+    if (!provider) {
+      throw new NotFoundError(`AI provider not found: ${id}`);
+    }
+
+    if (updates.status !== undefined) provider.status = updates.status;
+    if (updates.priority !== undefined) provider.priority = updates.priority;
+    if (updates.timeoutMs !== undefined) provider.timeoutMs = updates.timeoutMs;
+    if (updates.maxRetries !== undefined) provider.maxRetries = updates.maxRetries;
+    if (updates.rateLimitRpm !== undefined) provider.rateLimitRpm = updates.rateLimitRpm;
+    if (updates.models !== undefined) provider.models = updates.models;
+
+    provider.updatedAt = new Date().toISOString();
+    mockAdminAiProviders.set(id, provider);
+    this.recordAuditLog('AI_PROVIDER_UPDATED', adminId, { providerId: id, updates });
+    return provider;
+  }
+
+  async getAiCostAnalytics(): Promise<{
+    totalCostUsd: number;
+    tokensConsumed: number;
+    jobCount: number;
+    byProvider: Record<string, { costUsd: number; jobs: number }>;
+  }> {
+    return {
+      totalCostUsd: 142.85,
+      tokensConsumed: 4890000,
+      jobCount: 241,
+      byProvider: {
+        gemini: { costUsd: 64.20, jobs: 120 },
+        openai: { costUsd: 58.40, jobs: 85 },
+        anthropic: { costUsd: 20.25, jobs: 36 },
+      },
+    };
+  }
+
+  // ============================================================================
+  // FEATURE FLAGS MANAGEMENT
+  // ============================================================================
+
+  async listFeatureFlags(): Promise<AdminFeatureFlagView[]> {
+    return Array.from(mockAdminFeatureFlags.values());
+  }
+
+  async updateFeatureFlag(
+    key: string,
+    updates: Partial<AdminFeatureFlagView>,
+    adminId = 'admin'
+  ): Promise<AdminFeatureFlagView> {
+    const flag = mockAdminFeatureFlags.get(key);
+    if (!flag) {
+      throw new NotFoundError(`Feature flag not found: ${key}`);
+    }
+
+    if (updates.enabled !== undefined) flag.enabled = updates.enabled;
+    if (updates.rolloutPercentage !== undefined) flag.rolloutPercentage = updates.rolloutPercentage;
+    if (updates.allowedRoles !== undefined) flag.allowedRoles = updates.allowedRoles;
+
+    flag.updatedAt = new Date().toISOString();
+    mockAdminFeatureFlags.set(key, flag);
+    this.recordAuditLog('FEATURE_FLAG_UPDATED', adminId, { flagKey: key, updates });
+    return flag;
+  }
+
+  // ============================================================================
+  // CONTENT REPORTS & MODERATION
+  // ============================================================================
+
+  async listReports(status?: string): Promise<AdminReportView[]> {
+    let reports = Array.from(mockAdminReports.values());
+    if (status && status !== 'all') {
+      reports = reports.filter((r) => r.status === status);
+    }
+    return reports.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  async createReport(input: {
+    type: 'content_violation' | 'copyright' | 'system_error' | 'user_abuse';
+    targetType: 'project' | 'media' | 'comment' | 'user';
+    targetId: string;
+    reporterUserId: string;
+    reason: string;
+  }): Promise<AdminReportView> {
+    const id = `rep_${uuidv4()}`;
+    const report: AdminReportView = {
+      id,
+      type: input.type,
+      targetType: input.targetType,
+      targetId: input.targetId,
+      reporterUserId: input.reporterUserId,
+      status: 'pending',
+      reason: input.reason,
+      createdAt: new Date().toISOString(),
+    };
+    mockAdminReports.set(id, report);
+    return report;
+  }
+
+  async resolveReport(
+    id: string,
+    resolution: 'resolved' | 'dismissed',
+    notes?: string,
+    adminId = 'admin'
+  ): Promise<AdminReportView> {
+    const report = mockAdminReports.get(id);
+    if (!report) {
+      throw new NotFoundError(`Report not found: ${id}`);
+    }
+
+    report.status = resolution;
+    report.resolvedBy = adminId;
+    report.resolvedAt = new Date().toISOString();
+    report.notes = notes;
+
+    mockAdminReports.set(id, report);
+    this.recordAuditLog('REPORT_RESOLVED', adminId, { reportId: id, resolution, notes });
+    return report;
+  }
 }
+
+// In-Memory Seed Storage for Creative Content Admin Studio
+export const mockAdminCreativeAssets = new Map<string, AdminCreativeAssetView>([
+  [
+    'tpl_cinematic_vlog',
+    {
+      id: 'tpl_cinematic_vlog',
+      type: 'template',
+      category: 'Vlog',
+      name: 'Cinematic Travel Vlog Master',
+      description: '4K widescreen travel montage template with title intros and beat sync cuts',
+      tags: ['travel', 'cinematic', '4k', 'vlog'],
+      status: 'published',
+      isFeatured: true,
+      version: 1,
+      fileSizeBytes: 2400000,
+      format: 'json',
+      thumbnailUrl: 'https://cdn.techxayan.com/system/thumbnails/cinematic_vlog.jpg',
+      previewUrl: 'https://cdn.techxayan.com/system/previews/cinematic_vlog.mp4',
+      licenseType: 'royalty_free',
+      authorName: 'TechXayan Studio',
+      minEditorVersion: '1.0.0',
+      createdAt: '2026-09-01T00:00:00.000Z',
+      updatedAt: '2026-09-01T00:00:00.000Z',
+    },
+  ],
+  [
+    'fx_film_grain_vintage',
+    {
+      id: 'fx_film_grain_vintage',
+      type: 'effect',
+      category: 'Cinematic',
+      name: '16mm Vintage Film Grain',
+      description: 'Authentic scanned 16mm organic film grain overlay with subtle gate weave',
+      tags: ['film', 'grain', 'vintage', 'retro'],
+      status: 'published',
+      isFeatured: true,
+      version: 1,
+      fileSizeBytes: 15400000,
+      format: 'mp4',
+      thumbnailUrl: 'https://cdn.techxayan.com/system/thumbnails/film_grain.jpg',
+      licenseType: 'royalty_free',
+      authorName: 'TechXayan VFX',
+      minEditorVersion: '1.0.0',
+      createdAt: '2026-09-02T00:00:00.000Z',
+      updatedAt: '2026-09-02T00:00:00.000Z',
+    },
+  ],
+  [
+    'lut_teal_orange_blockbuster',
+    {
+      id: 'lut_teal_orange_blockbuster',
+      type: 'lut',
+      category: 'Cinema',
+      name: 'Hollywood Teal & Orange 3D LUT',
+      description: '33x33x33 3D cube LUT mapping skin tones to warm gold with cool cyan shadows',
+      tags: ['lut', 'teal', 'orange', 'hollywood'],
+      status: 'published',
+      isFeatured: false,
+      version: 1,
+      fileSizeBytes: 245000,
+      format: 'cube',
+      licenseType: 'royalty_free',
+      authorName: 'Colorist Collective',
+      minEditorVersion: '1.0.0',
+      createdAt: '2026-09-03T00:00:00.000Z',
+      updatedAt: '2026-09-03T00:00:00.000Z',
+    },
+  ],
+]);
+
+export const mockAdminAiProviders = new Map<string, AdminAiProviderView>([
+  [
+    'gemini',
+    {
+      id: 'gemini',
+      name: 'Google Gemini AI',
+      status: 'active',
+      priority: 1,
+      isFallback: false,
+      timeoutMs: 30000,
+      maxRetries: 3,
+      rateLimitRpm: 120,
+      models: [
+        { id: 'gemini-2.0-flash', name: 'Gemini 2.0 Flash', capabilities: ['text', 'vision', 'audio'], costPerCallUsd: 0.002, costPer1kTokensUsd: 0.0001, creditCost: 1, enabled: true },
+        { id: 'gemini-1.5-pro', name: 'Gemini 1.5 Pro', capabilities: ['text', 'vision', 'video'], costPerCallUsd: 0.015, costPer1kTokensUsd: 0.00125, creditCost: 5, enabled: true },
+      ],
+      updatedAt: '2026-09-01T00:00:00.000Z',
+    },
+  ],
+  [
+    'openai',
+    {
+      id: 'openai',
+      name: 'OpenAI Whisper & GPT-4o',
+      status: 'active',
+      priority: 2,
+      isFallback: false,
+      timeoutMs: 30000,
+      maxRetries: 3,
+      rateLimitRpm: 100,
+      models: [
+        { id: 'whisper-large-v3', name: 'Whisper Large v3', capabilities: ['stt'], costPerCallUsd: 0.006, costPer1kTokensUsd: 0.006, creditCost: 2, enabled: true },
+        { id: 'gpt-4o', name: 'GPT-4o Multi-modal', capabilities: ['text', 'vision'], costPerCallUsd: 0.01, costPer1kTokensUsd: 0.0025, creditCost: 4, enabled: true },
+      ],
+      updatedAt: '2026-09-01T00:00:00.000Z',
+    },
+  ],
+]);
+
+export const mockAdminFeatureFlags = new Map<string, AdminFeatureFlagView>([
+  ['multi_track_audio', { key: 'multi_track_audio', name: 'Multi-Track Audio Mixing', description: 'Enable 16-channel audio mixing with EQ/compression', enabled: true, rolloutPercentage: 100, allowedRoles: ['*'], updatedAt: '2026-09-01T00:00:00.000Z' }],
+  ['ai_smart_crop', { key: 'ai_smart_crop', name: 'AI Smart Crop & Reframe', description: 'Subject-aware 9:16 vertical reframing', enabled: true, rolloutPercentage: 100, allowedRoles: ['*'], updatedAt: '2026-09-01T00:00:00.000Z' }],
+  ['prores_cinema_master', { key: 'prores_cinema_master', name: 'ProRes 422 HQ Export', description: 'Broadcast ProRes 422 HQ rendering', enabled: true, rolloutPercentage: 100, allowedRoles: ['PRO', 'STUDIO'], updatedAt: '2026-09-01T00:00:00.000Z' }],
+  ['multicam_sync', { key: 'multicam_sync', name: 'Multicam Audio Sync', description: 'Automated waveform-correlated multicam alignment', enabled: true, rolloutPercentage: 100, allowedRoles: ['*'], updatedAt: '2026-09-01T00:00:00.000Z' }],
+]);
+
+export const mockAdminReports = new Map<string, AdminReportView>([
+  [
+    'rep_demo_001',
+    {
+      id: 'rep_demo_001',
+      type: 'copyright',
+      targetType: 'media',
+      targetId: 'med_sample_audio_01',
+      reporterUserId: 'usr_music_label_legal',
+      status: 'pending',
+      reason: 'Unlicensed background commercial track usage',
+      createdAt: '2026-09-05T12:00:00.000Z',
+    },
+  ],
+]);
 
 export const adminService = new AdminService();

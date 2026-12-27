@@ -691,3 +691,92 @@ export interface UpdateOperationalSettingsDto {
   maxConcurrency?: number;
 }
 
+// ============================================================================
+// COMMAND 47: CREATIVE CONTENT ADMIN STUDIO TYPES
+// ============================================================================
+
+export type CreativeAssetCategory =
+  | 'template'
+  | 'effect'
+  | 'transition'
+  | 'motion_graphics'
+  | 'sticker'
+  | 'font'
+  | 'music'
+  | 'sfx'
+  | 'lut';
+
+export type CreativeAssetLifecycleStatus = 'draft' | 'review' | 'published' | 'disabled';
+
+export interface AdminCreativeAssetView {
+  id: string;
+  type: CreativeAssetCategory;
+  category: string;
+  name: string;
+  description: string;
+  tags: string[];
+  status: CreativeAssetLifecycleStatus;
+  isFeatured: boolean;
+  version: number;
+  fileSizeBytes: number;
+  format: string;
+  thumbnailUrl?: string;
+  previewUrl?: string;
+  downloadUrl?: string;
+  storageKey?: string;
+  metadata?: Record<string, any>;
+  licenseType: string;
+  authorName?: string;
+  minEditorVersion: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminAiModelConfig {
+  id: string;
+  name: string;
+  capabilities: string[];
+  costPerCallUsd: number;
+  costPer1kTokensUsd: number;
+  creditCost: number;
+  enabled: boolean;
+}
+
+export interface AdminAiProviderView {
+  id: string;
+  name: string;
+  status: 'active' | 'degraded' | 'offline' | 'disabled';
+  priority: number;
+  isFallback: boolean;
+  models: AdminAiModelConfig[];
+  timeoutMs: number;
+  maxRetries: number;
+  rateLimitRpm: number;
+  updatedAt: string;
+}
+
+export interface AdminFeatureFlagView {
+  key: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  rolloutPercentage: number;
+  allowedRoles: string[];
+  updatedAt: string;
+}
+
+export interface AdminReportView {
+  id: string;
+  type: 'content_violation' | 'copyright' | 'system_error' | 'user_abuse';
+  targetType: 'project' | 'media' | 'comment' | 'user';
+  targetId: string;
+  reporterUserId: string;
+  status: 'pending' | 'investigating' | 'resolved' | 'dismissed';
+  reason: string;
+  notes?: string;
+  resolvedBy?: string;
+  resolvedAt?: string;
+  createdAt: string;
+}
+
+

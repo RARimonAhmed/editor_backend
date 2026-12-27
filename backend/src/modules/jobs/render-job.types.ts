@@ -25,6 +25,88 @@ export type RenderPreset =
   | 'slower'
   | 'veryslow';
 
+export type RenderBlendMode =
+  | 'normal'
+  | 'multiply'
+  | 'screen'
+  | 'overlay'
+  | 'softLight'
+  | 'hardLight'
+  | 'plus'
+  | 'darken'
+  | 'lighten'
+  | 'difference';
+
+export interface RenderGraphMaskSpec {
+  id: string;
+  type: 'rectangle' | 'ellipse' | 'polygon' | 'bezier' | 'freeDraw';
+  inverted?: boolean;
+  feather?: number;
+  expansion?: number;
+  opacity?: number;
+  combineMode?: 'add' | 'subtract' | 'intersect';
+  points?: Array<{ x: number; y: number } | [number, number]>;
+  bezierPoints?: Array<{ x: number; y: number; inX?: number; inY?: number; outX?: number; outY?: number }>;
+  matteAssetId?: string;
+}
+
+export interface RenderGraphTransformSpec {
+  positionX?: number;
+  positionY?: number;
+  scaleX?: number;
+  scaleY?: number;
+  rotationDegrees?: number;
+  opacity?: number;
+  anchorX?: number;
+  anchorY?: number;
+}
+
+export interface RenderGraphEffectSpec {
+  id: string;
+  type: string;
+  version?: number;
+  name?: string;
+  enabled?: boolean;
+  parameters: Record<string, unknown>;
+  cacheKey?: string;
+}
+
+export interface RenderGraphLayerSpec {
+  id: string;
+  name: string;
+  zIndex: number;
+  opacity?: number;
+  blendMode?: RenderBlendMode | string;
+  isAdjustmentLayer?: boolean;
+  clips?: Array<{
+    id: string;
+    name?: string;
+    assetId?: string;
+    mediaAssetId?: string;
+    start: number;
+    duration: number;
+    sourceStart?: number;
+    speed?: number;
+    volume?: number;
+    transform?: RenderGraphTransformSpec;
+    masks?: RenderGraphMaskSpec[];
+    effects?: RenderGraphEffectSpec[];
+    nestedGraphId?: string;
+  }>;
+  layerMasks?: RenderGraphMaskSpec[];
+  layerEffects?: RenderGraphEffectSpec[];
+}
+
+export interface RenderGraphSpec {
+  schemaVersion: number;
+  width: number;
+  height: number;
+  framerate?: number;
+  backgroundColor?: string | number;
+  layers: RenderGraphLayerSpec[];
+  nestedGraphDefinitions?: Record<string, RenderGraphSpec>;
+}
+
 export interface RenderJobSettings {
   format: RenderFormat;
   resolutionWidth: number;
@@ -208,6 +290,7 @@ export interface RenderProjectSnapshot {
   };
   sourceMedia: Record<string, RenderSourceMediaEntry>;
   exportSettings: RenderJobSettings;
+  renderGraph?: RenderGraphSpec;
 }
 
 export interface RenderJob {
@@ -242,6 +325,7 @@ export interface CreateRenderJobInput {
   projectVersionId?: string;
   versionNumber?: number;
   version?: number;
+  renderGraph?: RenderGraphSpec;
   settings: Partial<RenderJobSettings> & {
     format?: RenderFormat;
     resolutionWidth?: number;

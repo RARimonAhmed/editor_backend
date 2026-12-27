@@ -376,6 +376,98 @@ export class ReviewService {
     logger.info({ projectId, commentId }, 'Review comment deleted');
     return { deleted: true, id: commentId };
   }
+
+  // ============================================================================
+  // 3. PROJECT APPROVAL WORKFLOW (DRAFT -> IN_REVIEW -> APPROVED | CHANGES_REQUESTED)
+  // ============================================================================
+
+  async submitForReview(
+    projectId: string,
+    userId: string,
+    notes?: string
+  ): Promise<{ projectId: string; reviewStatus: string; submittedAt: string }> {
+    await collaborationService.assertPermission(projectId, userId, 'project:view');
+    const project = mockProjects.get(projectId);
+    if (!project) throw new NotFoundError(`Project not found: ${projectId}`);
+
+    const now = new Date().toISOString();
+    (project as any).reviewStatus = 'IN_REVIEW';
+    (project as any).reviewSubmittedBy = userId;
+    (project as any).reviewSubmittedAt = now;
+    (project as any).reviewNotes = notes;
+    project.updatedAt = now;
+    mockProjects.set(projectId, project);
+
+    logger.info({ projectId, userId, notes }, 'Project submitted for review');
+    realtimeService.publish('review_status_changed', `project:${projectId}`, {
+      projectId,
+      reviewStatus: 'IN_REVIEW',
+      submittedBy: userId,
+      notes,
+    });
+
+    return {
+      projectId,
+      reviewStatus: 'IN_REVIEW',
+      submittedAt: now,
+    };
+  }
+
+  async decideReview(
+    projectId: string,
+    userId: string,
+    decision: 'APPROVED' | 'CHANGES_REQUESTED',
+    feedback?: string
+  ): Promise<{ projectId: string; reviewStatus: string; decidedBy: string; decidedAt: string; feedback?: string }> {
+    const role = await collaborationService.getUserRole(projectId, userId);
+    if (!role || (role !== 'OWNER' && role !== 'EDITOR' && role !== 'COMMENTER')) {
+      throw new ForbiddenError('You do not have reviewer authorization for this project');
+    }
+
+    const project = mockProjects.get(projectId);
+    if (!project) throw new NotFoundError(`Project not found: ${projectId}`);
+
+    const now = new Date().toISOString();
+    (project as any).reviewStatus = decision;
+    (project as any).reviewDecidedBy = userId;
+    (project as any).reviewDecidedAt = now;
+    (project as any).reviewFeedback = feedback;
+    project.updatedAt = now;
+    mockProjects.set(projectId, project);
+
+    logger.info({ projectId, userId, decision, feedback }, 'Project review decision recorded');
+    realtimeService.publish('review_status_changed', `project:${projectId}`, {
+      projectId,
+      reviewStatus: decision,
+      decidedBy: userId,
+      feedback,
+    });
+
+    return {
+      projectId,
+      reviewStatus: decision,
+      decidedBy: userId,
+      decidedAt: now,
+      feedback,
+    };
+  }
+
+  async getReviewStatus(projectId: string, userId: string): Promise<any> {
+    await collaborationService.assertPermission(projectId, userId, 'project:view');
+    const project = mockProjects.get(projectId);
+    if (!project) throw new NotFoundError(`Project not found: ${projectId}`);
+
+    return {
+      projectId,
+      reviewStatus: (project as any).reviewStatus || 'DRAFT',
+      submittedBy: (project as any).reviewSubmittedBy,
+      submittedAt: (project as any).reviewSubmittedAt,
+      notes: (project as any).reviewNotes,
+      decidedBy: (project as any).reviewDecidedBy,
+      decidedAt: (project as any).reviewDecidedAt,
+      feedback: (project as any).reviewFeedback,
+    };
+  }
 }
 
 export const reviewService = new ReviewService();

@@ -1,3 +1,5 @@
+import crypto from 'crypto';
+import { v4 as uuidv4 } from 'uuid';
 import {
   EffectPreset,
   ListPresetsQuery,
@@ -5,9 +7,12 @@ import {
   PlatformCapability,
   PresetRenderer,
 } from './preset.types.js';
-import { NotFoundError } from '../../core/errors.js';
+import { NotFoundError, ValidationError } from '../../core/errors.js';
+import { storageService } from '../../services/storage/index.js';
+import { assetValidatorService } from '../assets/asset-validator.service.js';
 
 export const mockPresets = new Map<string, EffectPreset>();
+export const effectExecutionCache = new Map<string, { compiledFilter: string; timestamp: number }>();
 
 export const PLATFORM_RENDERER_MATRIX: Record<PlatformId, PresetRenderer[]> = {
   windows: ['glsl_shader', 'ffmpeg_filter', 'canvas_2d', 'native_skia', 'lottie'],
@@ -46,6 +51,7 @@ export class PresetService {
       supportedPlatforms: ['windows', 'macos', 'linux', 'android', 'ios', 'web'],
       isPremium: false,
       ffmpegFilterExpression: 'gblur=sigma={radius}',
+      cacheKey: this.computeCacheKey('fx-gaussian-blur', 1, { radius: 10 }),
       createdAt: now,
       updatedAt: now,
     });
@@ -312,6 +318,163 @@ export class PresetService {
     }
 
     return preset;
+  }
+
+  public computeCacheKey(id: string, version: number, params: Record<string, any>): string {
+    const raw = `${id}:v${version}:${JSON.stringify(params || {})}`;
+    return crypto.createHash('sha256').update(raw).digest('hex');
+  }
+
+  /**
+   * Validates effect preset invocation and compiles to safe renderer expression.
+   * NEVER accepts arbitrary executable code, shell strings, or unparsed client filter commands.
+   */
+  public validateAndCompileEffect(effectReq: {
+    id: string;
+    version?: number;
+    parameters?: Record<string, any>;
+  }): { compiledFilter: string; cacheKey: string; preset: EffectPreset } {
+    const preset = mockPresets.get(effectReq.id);
+    if (!preset) {
+      throw new ValidationError(`Unknown or unsupported VFX preset: ${effectReq.id}`);
+    }
+
+    if (effectReq.version && effectReq.version !== preset.version) {
+      throw new ValidationError(
+        `VFX Preset version mismatch for '${preset.id}': expected v${preset.version}, requested v${effectReq.version}`
+      );
+    }
+
+    const sanitizedParams: Record<string, any> = {};
+
+    for (const paramSpec of preset.parameters) {
+      const clientVal = effectReq.parameters?.[paramSpec.name];
+      const val = clientVal !== undefined ? clientVal : paramSpec.default;
+
+      // Reject arbitrary executable injection strings
+      if (typeof val === 'string') {
+        const forbidden = [';', '|', '&', '$', '`', '<', '>', 'eval', 'exec', 'system', 'script'];
+        if (forbidden.some((char) => val.toLowerCase().includes(char))) {
+          throw new ValidationError(
+            `Illegal parameter value for '${paramSpec.name}' in preset '${preset.id}'. Arbitrary executable code or filter injection is prohibited.`
+          );
+        }
+      }
+
+      if (paramSpec.type === 'number') {
+        const numVal = Number(val);
+        if (isNaN(numVal)) {
+          throw new ValidationError(`Parameter '${paramSpec.name}' must be a valid number`);
+        }
+        let clamped = numVal;
+        if (paramSpec.min !== undefined) clamped = Math.max(paramSpec.min, clamped);
+        if (paramSpec.max !== undefined) clamped = Math.min(paramSpec.max, clamped);
+        sanitizedParams[paramSpec.name] = clamped;
+      } else if (paramSpec.type === 'boolean') {
+        sanitizedParams[paramSpec.name] = Boolean(val);
+      } else {
+        sanitizedParams[paramSpec.name] = String(val);
+      }
+    }
+
+    // Reject unknown parameters passed by client that are not part of preset spec
+    if (effectReq.parameters) {
+      for (const clientKey of Object.keys(effectReq.parameters)) {
+        if (!preset.parameters.some((p) => p.name === clientKey)) {
+          throw new ValidationError(
+            `Unrecognized parameter '${clientKey}' for VFX preset '${preset.id}'`
+          );
+        }
+      }
+    }
+
+    const cacheKey = this.computeCacheKey(preset.id, preset.version, sanitizedParams);
+
+    // If cached in memory, return cached compiled expression
+    const cached = effectExecutionCache.get(cacheKey);
+    if (cached) {
+      return { compiledFilter: cached.compiledFilter, cacheKey, preset };
+    }
+
+    // Template replacement on whitelisted filter expression
+    let compiledFilter = preset.ffmpegFilterExpression || `preset_${preset.id}`;
+    for (const [key, val] of Object.entries(sanitizedParams)) {
+      compiledFilter = compiledFilter.replace(new RegExp(`\\{${key}\\}`, 'g'), String(val));
+    }
+
+    effectExecutionCache.set(cacheKey, { compiledFilter, timestamp: Date.now() });
+
+    return { compiledFilter, cacheKey, preset };
+  }
+
+  /**
+   * Upload, validate, and publish a 3D LUT preset (.cube)
+   * Pipeline: LUT upload -> validation -> metadata -> preview -> storage -> version -> publish
+   */
+  public async uploadLut(
+    userId: string,
+    input: {
+      name: string;
+      filename: string;
+      buffer: Buffer;
+      category?: string;
+      isPremium?: boolean;
+    }
+  ): Promise<EffectPreset> {
+    const { name, filename, buffer, category = 'cinematic', isPremium = false } = input;
+
+    // 1. Validation (.cube format check)
+    const lutValidation = assetValidatorService.validateLut(buffer);
+
+    // 2. Metadata extraction
+    const checksumSha256 = assetValidatorService.calculateSha256(buffer);
+    const lutId = `lut-${name.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now().toString(36)}`;
+    const storageKey = `presets/luts/${lutId}.cube`;
+
+    // 3. Storage persistence
+    await storageService.putObject(storageKey, buffer, 'application/x-cube', checksumSha256);
+
+    // 4. Preview URL & Versioning
+    const previewUrl = `https://storage.mock.local/presets/luts/${lutId}_preview.jpg`;
+    const now = new Date().toISOString();
+
+    const lutPreset: EffectPreset = {
+      id: lutId,
+      version: 1,
+      name,
+      type: 'lut',
+      category,
+      renderer: 'canvas_2d',
+      parameters: [
+        { name: 'intensity', label: 'LUT Intensity', type: 'number', default: 1.0, min: 0.0, max: 1.0, step: 0.05 },
+      ],
+      defaults: { intensity: 1.0 },
+      minValues: { intensity: 0.0 },
+      maxValues: { intensity: 1.0 },
+      preview: { type: 'image', url: previewUrl },
+      supportedPlatforms: ['windows', 'macos', 'linux', 'android', 'ios', 'web'],
+      isPremium,
+      ffmpegFilterExpression: `lut3d=file='${storageKey}':interp=tetrahedral`,
+      cacheKey: this.computeCacheKey(lutId, 1, { intensity: 1.0 }),
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    // 5. Publish to catalog
+    mockPresets.set(lutId, lutPreset);
+    return lutPreset;
+  }
+
+  /**
+   * Expose Color Presets & LUTs to Flutter clients
+   */
+  public getColorPresets(platform?: PlatformId): EffectPreset[] {
+    const all = Array.from(mockPresets.values()).filter(
+      (p) => p.type === 'lut' || p.type === 'color_preset'
+    );
+    if (!platform) return all;
+    const caps = this.getPlatformCapabilities(platform);
+    return all.filter((p) => caps.supportedPresets.includes(p.id));
   }
 }
 

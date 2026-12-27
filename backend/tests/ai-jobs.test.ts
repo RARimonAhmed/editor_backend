@@ -218,16 +218,21 @@ describe('Asynchronous AI Job System Subsystem', () => {
     expect(res.statusCode).toBe(202);
     const jobId = JSON.parse(res.body).data.job.id;
 
-    await sleep(150);
+    // Poll instead of a fixed sleep: under full-suite load the job can need more than 150ms.
+    let checkRes;
+    let job;
+    for (let i = 0; i < 50; i++) {
+      await sleep(100);
+      checkRes = await app.inject({
+        method: 'GET',
+        url: `/v1/ai/jobs/${jobId}`,
+        headers: { authorization: `Bearer ${userToken}` },
+      });
+      job = JSON.parse(checkRes.body).data.job;
+      if (job.status === 'COMPLETED' || job.status === 'FAILED') break;
+    }
 
-    const checkRes = await app.inject({
-      method: 'GET',
-      url: `/v1/ai/jobs/${jobId}`,
-      headers: { authorization: `Bearer ${userToken}` },
-    });
-
-    expect(checkRes.statusCode).toBe(200);
-    const job = JSON.parse(checkRes.body).data.job;
+    expect(checkRes!.statusCode).toBe(200);
     expect(job.status).toBe('COMPLETED');
     expect(job.output.transcript).toBeDefined();
     expect(Array.isArray(job.output.words)).toBe(true);

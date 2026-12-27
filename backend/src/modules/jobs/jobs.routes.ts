@@ -1,6 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { jobsController } from './jobs.controller.js';
 import { renderJobController } from './render-job.controller.js';
+import { exportController } from './export/export.controller.js';
 import { authenticate } from '../auth/auth.middleware.js';
 
 export async function jobsRoutes(fastify: FastifyInstance) {
@@ -23,6 +24,19 @@ export async function jobsRoutes(fastify: FastifyInstance) {
     renderJobController.createRenderJob.bind(renderJobController)
   );
 
+  // 1b. Validate Render Graph: POST /api/v1/jobs/render/validate-graph
+  fastify.post(
+    '/render/validate-graph',
+    {
+      schema: {
+        description: 'Validate a server render graph specification before execution',
+        tags: ['Render Jobs'],
+        security: [{ bearerAuth: [] }],
+      },
+    },
+    renderJobController.validateRenderGraph.bind(renderJobController)
+  );
+
   // 2. List Render Jobs: GET /api/v1/jobs/render
   fastify.get(
     '/render',
@@ -34,6 +48,84 @@ export async function jobsRoutes(fastify: FastifyInstance) {
       },
     },
     renderJobController.listRenderJobs.bind(renderJobController)
+  );
+
+  // Export Presets: GET /api/v1/jobs/render/presets
+  fastify.get(
+    '/render/presets',
+    {
+      schema: {
+        description: 'List industry standard and user-defined export presets (YouTube, TikTok, Cinema DCI, ProRes, WebM, Podcast)',
+        tags: ['Render Jobs', 'Export Presets'],
+        security: [{ bearerAuth: [] }],
+      },
+    },
+    exportController.listPresets.bind(exportController)
+  );
+
+  // Create Custom Preset: POST /api/v1/jobs/render/presets
+  fastify.post(
+    '/render/presets',
+    {
+      schema: {
+        description: 'Save a custom user export preset',
+        tags: ['Render Jobs', 'Export Presets'],
+        security: [{ bearerAuth: [] }],
+      },
+    },
+    exportController.createPreset.bind(exportController)
+  );
+
+  // Batch Render Submission: POST /api/v1/jobs/render/batch
+  fastify.post(
+    '/render/batch',
+    {
+      schema: {
+        description: 'Submit an atomic batch of video render export jobs across multiple projects or formats',
+        tags: ['Render Jobs', 'Batch Rendering'],
+        security: [{ bearerAuth: [] }],
+      },
+    },
+    exportController.submitBatch.bind(exportController)
+  );
+
+  // Get Batch Render Status: GET /api/v1/jobs/render/batch/:id
+  fastify.get(
+    '/render/batch/:id',
+    {
+      schema: {
+        description: 'Track aggregate progress, active child jobs, and completed outputs for a batch render',
+        tags: ['Render Jobs', 'Batch Rendering'],
+        security: [{ bearerAuth: [] }],
+      },
+    },
+    exportController.getBatch.bind(exportController)
+  );
+
+  // Cancel Batch Render: POST /api/v1/jobs/render/batch/:id/cancel
+  fastify.post(
+    '/render/batch/:id/cancel',
+    {
+      schema: {
+        description: 'Cancel all pending and running render jobs in an active batch',
+        tags: ['Render Jobs', 'Batch Rendering'],
+        security: [{ bearerAuth: [] }],
+      },
+    },
+    exportController.cancelBatch.bind(exportController)
+  );
+
+  // Download History: GET /api/v1/jobs/render/downloads/history
+  fastify.get(
+    '/render/downloads/history',
+    {
+      schema: {
+        description: 'Retrieve user export download audit logs',
+        tags: ['Render Jobs'],
+        security: [{ bearerAuth: [] }],
+      },
+    },
+    exportController.getDownloadHistory.bind(exportController)
   );
 
   // 3. Get Render Job: GET /api/v1/jobs/render/:id

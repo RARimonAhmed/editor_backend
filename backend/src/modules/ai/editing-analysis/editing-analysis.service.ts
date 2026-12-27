@@ -754,8 +754,8 @@ export class EditingAnalysisService {
           action: 'SET_TRANSFORM',
           targetTrackId: videoTrack.id,
           targetClipId: clipId,
-          parameters: { scale: 1.78, positionX: 0, positionY: 0, trackingMode: 'face_centered' },
-          explanation: 'Center-crop subject tracking for vertical reframe',
+          parameters: { scale: 1.78, positionX: 0, positionY: 0, trackingMode: 'center' },
+          explanation: 'Crops to the middle for a vertical frame. Auto Reframe in the editor follows the subject',
           confidence: 0.97,
         });
         break;

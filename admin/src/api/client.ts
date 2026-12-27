@@ -26,6 +26,10 @@ import {
   AdminSubscriptionsReport,
   AdminOperationalSettings,
   UpdateOperationalSettingsDto,
+  AdminCreativeAssetView,
+  AdminAiProviderView,
+  AdminFeatureFlagView,
+  AdminReportView,
 } from '../types/admin';
 
 export interface PaginatedJobsResponse {
@@ -558,6 +562,131 @@ class AdminApiClient {
     return this.request<AdminOperationalSettings>('/admin/settings', {
       method: 'PATCH',
       body: JSON.stringify(updates),
+    });
+  }
+
+  // ============================================================================
+  // Day 10 - Command 47: Creative Content Admin Studio API Methods
+  // ============================================================================
+
+  // Creative Assets
+  async getCreativeAssets(query?: {
+    type?: string;
+    category?: string;
+    status?: string;
+    search?: string;
+    isFeatured?: boolean;
+    page?: number;
+    limit?: number;
+  }): Promise<{ items: AdminCreativeAssetView[]; total: number; page: number; limit: number }> {
+    const params = new URLSearchParams();
+    if (query?.type) params.append('type', query.type);
+    if (query?.category) params.append('category', query.category);
+    if (query?.status) params.append('status', query.status);
+    if (query?.search) params.append('search', query.search);
+    if (query?.isFeatured !== undefined) params.append('isFeatured', String(query.isFeatured));
+    if (query?.page) params.append('page', String(query.page));
+    if (query?.limit) params.append('limit', String(query.limit));
+
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return this.request<{ items: AdminCreativeAssetView[]; total: number; page: number; limit: number }>(
+      `/admin/creative/assets${qs}`
+    );
+  }
+
+  async getCreativeAsset(id: string): Promise<AdminCreativeAssetView> {
+    return this.request<AdminCreativeAssetView>(`/admin/creative/assets/${id}`);
+  }
+
+  async createCreativeAsset(input: Partial<AdminCreativeAssetView>): Promise<AdminCreativeAssetView> {
+    return this.request<AdminCreativeAssetView>('/admin/creative/assets', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async updateCreativeAsset(
+    id: string,
+    updates: Partial<AdminCreativeAssetView>
+  ): Promise<AdminCreativeAssetView> {
+    return this.request<AdminCreativeAssetView>(`/admin/creative/assets/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+  }
+
+  async publishCreativeAsset(id: string): Promise<AdminCreativeAssetView> {
+    return this.request<AdminCreativeAssetView>(`/admin/creative/assets/${id}/publish`, {
+      method: 'POST',
+    });
+  }
+
+  async disableCreativeAsset(id: string): Promise<AdminCreativeAssetView> {
+    return this.request<AdminCreativeAssetView>(`/admin/creative/assets/${id}/disable`, {
+      method: 'POST',
+    });
+  }
+
+  async toggleFeatureCreativeAsset(id: string): Promise<AdminCreativeAssetView> {
+    return this.request<AdminCreativeAssetView>(`/admin/creative/assets/${id}/feature`, {
+      method: 'POST',
+    });
+  }
+
+  async deleteCreativeAsset(id: string): Promise<{ success: boolean; deletedId: string }> {
+    return this.request<{ success: boolean; deletedId: string }>(`/admin/creative/assets/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // AI Providers & Cost Controls
+  async getAiProviders(): Promise<AdminAiProviderView[]> {
+    return this.request<AdminAiProviderView[]>('/admin/ai/providers');
+  }
+
+  async updateAiProvider(
+    id: string,
+    updates: Partial<AdminAiProviderView>
+  ): Promise<AdminAiProviderView> {
+    return this.request<AdminAiProviderView>(`/admin/ai/providers/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+  }
+
+  async getAiCosts(): Promise<any> {
+    return this.request<any>('/admin/ai/costs');
+  }
+
+  // Feature Flags
+  async getFeatureFlags(): Promise<AdminFeatureFlagView[]> {
+    return this.request<AdminFeatureFlagView[]>('/admin/feature-flags');
+  }
+
+  async updateFeatureFlag(
+    key: string,
+    updates: Partial<AdminFeatureFlagView>
+  ): Promise<AdminFeatureFlagView> {
+    return this.request<AdminFeatureFlagView>(`/admin/feature-flags/${key}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+  }
+
+  // Content Reports & Moderation
+  async getReports(status?: string): Promise<AdminReportView[]> {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    return this.request<AdminReportView[]>(`/admin/reports${qs}`);
+  }
+
+  async resolveReport(
+    id: string,
+    resolution: 'resolved' | 'dismissed',
+    notes?: string
+  ): Promise<AdminReportView> {
+    return this.request<AdminReportView>(`/admin/reports/${id}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ resolution, notes }),
     });
   }
 }

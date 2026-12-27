@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import crypto from 'crypto';
 import { db } from '../../database/client.js';
+import { mediaCacheService } from '../media/performance/media-cache.service.js';
 import {
   NotFoundError,
   ForbiddenError,
@@ -502,6 +503,7 @@ export class ProjectsService {
     };
 
     mockProjects.set(id, updatedProject);
+    mediaCacheService.invalidateProjectCache(id);
 
     try {
       if (await db.isHealthy()) {
@@ -632,6 +634,7 @@ export class ProjectsService {
     };
 
     mockProjects.set(id, updatedProject);
+    mediaCacheService.invalidateProjectCache(id);
 
     try {
       if (await db.isHealthy()) {

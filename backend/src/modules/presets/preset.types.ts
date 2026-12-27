@@ -46,6 +46,7 @@ export interface EffectPreset {
   isPremium: boolean;
   shaderCode?: string;
   ffmpegFilterExpression?: string;
+  cacheKey?: string;
   createdAt: string;
   updatedAt: string;
 }

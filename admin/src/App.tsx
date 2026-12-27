@@ -15,6 +15,7 @@ import { CommentsPage } from './pages/CommentsPage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
 import { SystemHealthPage } from './pages/SystemHealthPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { CreativeStudioPage } from './pages/CreativeStudioPage';
 
 export const App: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
@@ -105,6 +106,13 @@ export const App: React.FC = () => {
         return <SystemHealthPage />;
       case '/settings':
         return <SettingsPage />;
+      case '/creative':
+      case '/templates':
+      case '/effects':
+      case '/ai-providers':
+      case '/feature-flags':
+      case '/reports':
+        return <CreativeStudioPage />;
       default:
         return <DashboardPage onNavigate={navigate} />;
     }

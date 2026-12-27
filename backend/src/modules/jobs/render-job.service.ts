@@ -21,6 +21,7 @@ import {
   RenderJobSettings,
   RenderProjectSnapshot,
   RenderSourceMediaEntry,
+  RenderGraphSpec,
   CreateRenderJobInput,
   ListRenderJobsQuery,
   PaginatedRenderJobsDto,
@@ -98,6 +99,141 @@ export class RenderJobService {
       preset: settings.preset ?? 'fast',
       durationSeconds: settings.durationSeconds,
     };
+  }
+
+  /**
+   * Validate server render graph specification before execution.
+   * Enforces rules for:
+   * - Even dimensions (macroblock alignment)
+   * - Circular nested graph detection
+   * - Adjustment layer z-index dependencies
+   * - Polygon mask vertex limits
+   * - Supported blend modes and sanitized effect parameters
+   */
+  public validateRenderGraph(graph: RenderGraphSpec): void {
+    if (!graph) return;
+
+    // 1. Rejects non-even resolution dimensions for video encoding
+    if (graph.width % 2 !== 0 || graph.height % 2 !== 0) {
+      throw new ValidationError(
+        `Render graph resolution must have even dimensions for video encoding (got ${graph.width}x${graph.height})`
+      );
+    }
+
+    // 2. Rejects circular nested graph definitions
+    if (graph.nestedGraphDefinitions && Object.keys(graph.nestedGraphDefinitions).length > 0) {
+      const visited = new Set<string>();
+      const recStack = new Set<string>();
+
+      const checkCycle = (name: string, currentGraph: RenderGraphSpec, path: string[]) => {
+        visited.add(name);
+        recStack.add(name);
+
+        for (const layer of currentGraph.layers || []) {
+          for (const clip of layer.clips || []) {
+            if (clip.nestedGraphId) {
+              const target = clip.nestedGraphId;
+              if (recStack.has(target)) {
+                throw new ValidationError(
+                  `Circular nested graph definition detected: ${[...path, target].join(' -> ')}`
+                );
+              }
+              if (!visited.has(target) && graph.nestedGraphDefinitions?.[target]) {
+                checkCycle(target, graph.nestedGraphDefinitions[target], [...path, target]);
+              }
+            }
+          }
+        }
+        recStack.delete(name);
+      };
+
+      for (const [key, subGraph] of Object.entries(graph.nestedGraphDefinitions)) {
+        if (!visited.has(key)) {
+          checkCycle(key, subGraph, [key]);
+        }
+      }
+    }
+
+    // 3. Rejects adjustment layer if no lower z-order base layer exists beneath it
+    const layers = [...(graph.layers || [])].sort((a, b) => a.zIndex - b.zIndex);
+    const validBlendModes = new Set([
+      'normal',
+      'multiply',
+      'screen',
+      'overlay',
+      'softLight',
+      'hardLight',
+      'plus',
+      'add',
+      'darken',
+      'lighten',
+      'difference',
+    ]);
+
+    for (let i = 0; i < layers.length; i++) {
+      const layer = layers[i];
+
+      // Validate blend mode
+      if (layer.blendMode) {
+        const bm = String(layer.blendMode).trim();
+        if (!validBlendModes.has(bm) && !validBlendModes.has(bm.toLowerCase())) {
+          throw new ValidationError(`Unsupported blend mode: ${layer.blendMode}`);
+        }
+      }
+
+      if (layer.isAdjustmentLayer) {
+        const hasLowerBaseLayer = layers.some(
+          (other) => other.zIndex < layer.zIndex && !other.isAdjustmentLayer
+        );
+        if (!hasLowerBaseLayer) {
+          throw new ValidationError(
+            `Adjustment layer '${layer.name || layer.id}' has no lower z-order base layer beneath it (zIndex: ${layer.zIndex})`
+          );
+        }
+      }
+
+      // 4. Validate masks
+      const allMasks = [...(layer.layerMasks || [])];
+      for (const clip of layer.clips || []) {
+        if (clip.masks) allMasks.push(...clip.masks);
+      }
+
+      for (const mask of allMasks) {
+        if (mask.type === 'polygon') {
+          const ptCount = mask.points ? mask.points.length : 0;
+          if (ptCount < 3) {
+            throw new ValidationError(
+              `Polygon mask '${mask.id}' must have at least 3 vertices (got ${ptCount})`
+            );
+          }
+        }
+      }
+
+      // 5. Validate effect safety
+      const allEffects = [...(layer.layerEffects || [])];
+      for (const clip of layer.clips || []) {
+        if (clip.effects) allEffects.push(...clip.effects);
+      }
+
+      for (const fx of allEffects) {
+        for (const [key, val] of Object.entries(fx.parameters || {})) {
+          if (typeof val === 'string') {
+            if (
+              val.includes('<script') ||
+              val.includes('eval(') ||
+              val.includes('exec(') ||
+              val.includes('system(') ||
+              val.includes('`') ||
+              val.includes(';')
+            ) {
+              throw new ValidationError(
+                `Illegal executable parameter detected in effect '${fx.id}': parameter '${key}'`
+              );
+            }
+          }
+        }
+      }
+    }
   }
 
   /**
@@ -514,6 +650,11 @@ export class RenderJobService {
       input.projectVersionId,
       validatedSettings
     );
+
+    if (input.renderGraph) {
+      this.validateRenderGraph(input.renderGraph);
+      snapshot.renderGraph = input.renderGraph;
+    }
 
     // 4. Idempotency Check: Safely identify duplicate request with same snapshot hash + settings
     const existingJob = this.findIdempotentJob(

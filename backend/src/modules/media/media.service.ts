@@ -638,6 +638,14 @@ export class MediaService {
 
     // 0. Idempotency: If already in PROCESSING or READY, return existing state
     if (asset.status === 'READY' || (asset.status === 'PROCESSING' && asset.processingJobId)) {
+      if (
+        input.checksumSha256 &&
+        asset.checksumSha256 &&
+        input.checksumSha256.toLowerCase() !== asset.checksumSha256.toLowerCase()
+      ) {
+        // Never silently "succeed" a completion whose checksum disagrees; keep the good asset untouched.
+        throw new ValidationError('Integrity error: Provided checksum does not match the stored asset checksum.');
+      }
       logger.info({ mediaId: asset.id, status: asset.status }, 'Idempotent complete: asset already processing or ready');
       return asset;
     }
@@ -813,6 +821,9 @@ export class MediaService {
       if (mockMediaAssets.has(userIdOrId)) {
         id = userIdOrId;
         userId = idOrUserId;
+      } else if (mockMediaAssets.has(idOrUserId)) {
+        id = idOrUserId;
+        userId = userIdOrId;
       } else {
         userId = userIdOrId;
         id = idOrUserId;
@@ -822,7 +833,46 @@ export class MediaService {
       userId = '';
     }
 
-    const asset = mockMediaAssets.get(id);
+    let asset = mockMediaAssets.get(id);
+
+    if (!asset) {
+      try {
+        if (await db.isHealthy()) {
+          const res = await db.query(
+            `SELECT * FROM media_assets WHERE id = $1 AND status != 'deleted' LIMIT 1;`,
+            [id]
+          );
+          if (res.rows.length > 0) {
+            const row = res.rows[0];
+            asset = {
+              id: row.id,
+              userId: row.user_id,
+              projectId: row.project_id || undefined,
+              folderId: row.folder_id || null,
+              name: row.file_name || row.original_filename || 'media_asset',
+              originalFilename: row.original_filename || 'media_asset',
+              category: row.category,
+              fileKey: row.file_key,
+              mimeType: row.mime_type,
+              fileSizeBytes: parseInt(row.file_size_bytes, 10) || 0,
+              durationSeconds: row.duration_seconds ? parseFloat(row.duration_seconds) : undefined,
+              width: row.width ? parseInt(row.width, 10) : undefined,
+              height: row.height ? parseInt(row.height, 10) : undefined,
+              checksumSha256: row.checksum_sha256 || undefined,
+              uploadType: 'direct',
+              status: (row.status?.toUpperCase() || 'READY') as any,
+              retentionDays: 365,
+              createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+              updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
+            };
+            mockMediaAssets.set(id, asset);
+          }
+        }
+      } catch {
+        // Fallback
+      }
+    }
+
     if (!asset || asset.status === 'DELETED') {
       throw new NotFoundError(`Media asset not found: ${id}`);
     }

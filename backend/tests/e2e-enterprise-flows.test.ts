@@ -247,7 +247,11 @@ describe('Enterprise End-to-End Flows (FLOW 1 to FLOW 9)', () => {
       method: 'POST',
       url: '/v1/projects',
       headers: { Authorization: `Bearer ${user1Token}` },
-      payload: { title: 'Flow 5 Long Form' },
+      payload: {
+        title: 'Flow 5 Long Form',
+        // Rendering an empty timeline is rejected; the flow edits a real (text) clip.
+        timeline: { duration: 45, tracks: [{ id: 't1', type: 'text', clips: [{ id: 'c1', start: 0, duration: 45, text: { content: 'Highlight' } }] }] },
+      },
     });
     const projectId = JSON.parse(projRes.body).data.id;
 

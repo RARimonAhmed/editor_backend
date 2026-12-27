@@ -1,3 +1,4 @@
+import { adminApiKey } from '../../config/env.js';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { adminService } from './admin.service.js';
 import { authService } from '../auth/auth.service.js';
@@ -375,10 +376,10 @@ export class AdminController {
 
   async adminLogin(request: FastifyRequest, reply: FastifyReply) {
     const body = (request.body || {}) as { email?: string; password?: string; adminKey?: string };
-    const configuredAdminKey = process.env.ADMIN_API_KEY || 'adm_super_secret_production_key_32bytes';
+    const configuredAdminKey = adminApiKey();
 
     // 1. Admin API key sign-in
-    if (body.adminKey && body.adminKey === configuredAdminKey) {
+    if (configuredAdminKey && body.adminKey && body.adminKey === configuredAdminKey) {
       const adminUser = {
         id: 'admin_master',
         email: 'admin@techxayan.com',
@@ -423,6 +424,140 @@ export class AdminController {
     adminService.recordAuditLog('ADMIN_LOGIN_SUCCESS', authRes.user.id, { email: body.email });
 
     return reply.status(200).send(createSuccessResponse(authRes));
+  }
+
+  // ==========================================
+  // CREATIVE ASSETS STUDIO
+  // ==========================================
+
+  async listCreativeAssets(request: FastifyRequest, reply: FastifyReply) {
+    const query = (request.query || {}) as any;
+    const assets = await adminService.listCreativeAssets({
+      type: query.type,
+      category: query.category,
+      status: query.status,
+      search: query.search,
+      isFeatured: query.isFeatured === 'true' || query.isFeatured === true ? true : undefined,
+    });
+    return reply.status(200).send(createSuccessResponse(assets));
+  }
+
+  async getCreativeAsset(request: FastifyRequest, reply: FastifyReply) {
+    const { id } = request.params as { id: string };
+    const asset = await adminService.getCreativeAsset(id);
+    return reply.status(200).send(createSuccessResponse(asset));
+  }
+
+  async createCreativeAsset(request: FastifyRequest, reply: FastifyReply) {
+    const body = (request.body || {}) as any;
+    const actor = (request as any).user?.userId || 'admin';
+    const asset = await adminService.createCreativeAsset(body, actor);
+    return reply.status(201).send(createSuccessResponse(asset));
+  }
+
+  async updateCreativeAsset(request: FastifyRequest, reply: FastifyReply) {
+    const { id } = request.params as { id: string };
+    const body = (request.body || {}) as any;
+    const actor = (request as any).user?.userId || 'admin';
+    const asset = await adminService.updateCreativeAsset(id, body, actor);
+    return reply.status(200).send(createSuccessResponse(asset));
+  }
+
+  async publishCreativeAsset(request: FastifyRequest, reply: FastifyReply) {
+    const { id } = request.params as { id: string };
+    const actor = (request as any).user?.userId || 'admin';
+    const asset = await adminService.publishCreativeAsset(id, actor);
+    return reply.status(200).send(createSuccessResponse(asset));
+  }
+
+  async disableCreativeAsset(request: FastifyRequest, reply: FastifyReply) {
+    const { id } = request.params as { id: string };
+    const actor = (request as any).user?.userId || 'admin';
+    const asset = await adminService.disableCreativeAsset(id, actor);
+    return reply.status(200).send(createSuccessResponse(asset));
+  }
+
+  async toggleFeatureCreativeAsset(request: FastifyRequest, reply: FastifyReply) {
+    const { id } = request.params as { id: string };
+    const body = (request.body || {}) as any;
+    const actor = (request as any).user?.userId || 'admin';
+    const isFeatured = typeof body.isFeatured === 'boolean' ? body.isFeatured : undefined;
+    const asset = await adminService.toggleFeatureCreativeAsset(id, isFeatured, actor);
+    return reply.status(200).send(createSuccessResponse(asset));
+  }
+
+  async deleteCreativeAsset(request: FastifyRequest, reply: FastifyReply) {
+    const { id } = request.params as { id: string };
+    const actor = (request as any).user?.userId || 'admin';
+    const result = await adminService.deleteCreativeAsset(id, actor);
+    return reply.status(200).send(createSuccessResponse(result));
+  }
+
+  // ==========================================
+  // AI PROVIDERS & COSTS
+  // ==========================================
+
+  async listAiProviders(_request: FastifyRequest, reply: FastifyReply) {
+    const providers = await adminService.listAiProviders();
+    return reply.status(200).send(createSuccessResponse(providers));
+  }
+
+  async updateAiProvider(request: FastifyRequest, reply: FastifyReply) {
+    const { id } = request.params as { id: string };
+    const body = (request.body || {}) as any;
+    const actor = (request as any).user?.userId || 'admin';
+    const provider = await adminService.updateAiProvider(id, body, actor);
+    return reply.status(200).send(createSuccessResponse(provider));
+  }
+
+  async getAiCostAnalytics(_request: FastifyRequest, reply: FastifyReply) {
+    const analytics = await adminService.getAiCostAnalytics();
+    return reply.status(200).send(createSuccessResponse(analytics));
+  }
+
+  // ==========================================
+  // FEATURE FLAGS
+  // ==========================================
+
+  async listFeatureFlags(_request: FastifyRequest, reply: FastifyReply) {
+    const flags = await adminService.listFeatureFlags();
+    return reply.status(200).send(createSuccessResponse(flags));
+  }
+
+  async updateFeatureFlag(request: FastifyRequest, reply: FastifyReply) {
+    const { key } = request.params as { key: string };
+    const body = (request.body || {}) as any;
+    const actor = (request as any).user?.userId || 'admin';
+    const flag = await adminService.updateFeatureFlag(key, body, actor);
+    return reply.status(200).send(createSuccessResponse(flag));
+  }
+
+  // ==========================================
+  // CONTENT REPORTS & MODERATION
+  // ==========================================
+
+  async listReports(request: FastifyRequest, reply: FastifyReply) {
+    const query = (request.query || {}) as any;
+    const reports = await adminService.listReports(query.status);
+    return reply.status(200).send(createSuccessResponse(reports));
+  }
+
+  async createReport(request: FastifyRequest, reply: FastifyReply) {
+    const body = (request.body || {}) as any;
+    const userId = (request as any).user?.userId || 'anonymous_user';
+    const report = await adminService.createReport({
+      ...body,
+      reporterUserId: body.reporterUserId || userId,
+    });
+    return reply.status(201).send(createSuccessResponse(report));
+  }
+
+  async resolveReport(request: FastifyRequest, reply: FastifyReply) {
+    const { id } = request.params as { id: string };
+    const body = (request.body || {}) as any;
+    const actor = (request as any).user?.userId || 'admin';
+    const report = await adminService.resolveReport(id, body.resolution, body.notes, actor);
+    return reply.status(200).send(createSuccessResponse(report));
   }
 }
 

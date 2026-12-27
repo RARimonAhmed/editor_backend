@@ -1,13 +1,15 @@
+import { adminApiKey } from '../../config/env.js';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { adminController } from './admin.controller.js';
 import { authService } from '../auth/auth.service.js';
+import { authenticate } from '../auth/auth.middleware.js';
 import { ForbiddenError } from '../../core/errors.js';
 
 export async function requireAdmin(request: FastifyRequest, _reply: FastifyReply) {
   const adminKeyHeader = request.headers['x-admin-key'] as string;
-  const configuredAdminKey = process.env.ADMIN_API_KEY || 'adm_super_secret_production_key_32bytes';
+  const configuredAdminKey = adminApiKey();
 
-  if (adminKeyHeader && adminKeyHeader === configuredAdminKey) {
+  if (configuredAdminKey && adminKeyHeader && adminKeyHeader === configuredAdminKey) {
     (request as any).user = { userId: 'admin_api_key', email: 'admin@techxayan.com', role: 'SUPERADMIN' };
     return;
   }
@@ -33,6 +35,9 @@ export async function requireAdmin(request: FastifyRequest, _reply: FastifyReply
 export async function adminRoutes(fastify: FastifyInstance) {
   // Public admin authentication endpoint
   fastify.post('/login', adminController.adminLogin.bind(adminController));
+
+  // Content Moderation Submission (Any Authenticated User)
+  fastify.post('/reports', { preHandler: [authenticate] }, adminController.createReport.bind(adminController));
 
   // Protected admin routes require valid ADMIN / SUPERADMIN credentials or x-admin-key
   fastify.register(async (protectedAdmin) => {
@@ -94,5 +99,28 @@ export async function adminRoutes(fastify: FastifyInstance) {
     // Safe Operational Settings
     protectedAdmin.get('/settings', adminController.getSettings.bind(adminController));
     protectedAdmin.patch('/settings', adminController.updateSettings.bind(adminController));
+
+    // Creative Content Studio (Day 10 - Command 47)
+    protectedAdmin.get('/creative/assets', adminController.listCreativeAssets.bind(adminController));
+    protectedAdmin.post('/creative/assets', adminController.createCreativeAsset.bind(adminController));
+    protectedAdmin.get('/creative/assets/:id', adminController.getCreativeAsset.bind(adminController));
+    protectedAdmin.patch('/creative/assets/:id', adminController.updateCreativeAsset.bind(adminController));
+    protectedAdmin.post('/creative/assets/:id/publish', adminController.publishCreativeAsset.bind(adminController));
+    protectedAdmin.post('/creative/assets/:id/disable', adminController.disableCreativeAsset.bind(adminController));
+    protectedAdmin.post('/creative/assets/:id/feature', adminController.toggleFeatureCreativeAsset.bind(adminController));
+    protectedAdmin.delete('/creative/assets/:id', adminController.deleteCreativeAsset.bind(adminController));
+
+    // AI Providers & Cost Controls (Day 10 - Command 47)
+    protectedAdmin.get('/ai/providers', adminController.listAiProviders.bind(adminController));
+    protectedAdmin.patch('/ai/providers/:id', adminController.updateAiProvider.bind(adminController));
+    protectedAdmin.get('/ai/costs', adminController.getAiCostAnalytics.bind(adminController));
+
+    // Feature Flags & Remote Configuration (Day 10 - Command 47)
+    protectedAdmin.get('/feature-flags', adminController.listFeatureFlags.bind(adminController));
+    protectedAdmin.patch('/feature-flags/:key', adminController.updateFeatureFlag.bind(adminController));
+
+    // Content Moderation & Reports (Day 10 - Command 47)
+    protectedAdmin.get('/reports', adminController.listReports.bind(adminController));
+    protectedAdmin.post('/reports/:id/resolve', adminController.resolveReport.bind(adminController));
   });
 }

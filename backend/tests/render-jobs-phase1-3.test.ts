@@ -81,6 +81,17 @@ describe('Render Job Pipeline (Phases 1 - 3): Database, Service & Controller Con
       payload: {
         title: 'Project Render Alpha 4K',
         aspectRatio: '16:9',
+        // The service rightly rejects rendering an empty timeline, so give it one clip.
+        timeline: {
+          duration: 5,
+          tracks: [
+            {
+              id: 'track_text_1',
+              type: 'text',
+              clips: [{ id: 'clip_title_1', name: 'Title', start: 0, duration: 5, text: { content: 'Render Alpha' } }],
+            },
+          ],
+        },
       },
     });
     const projBody = JSON.parse(projRes.body).data;
@@ -262,14 +273,16 @@ describe('Render Job Pipeline (Phases 1 - 3): Database, Service & Controller Con
     const originalAdd = jobQueue.add.bind(jobQueue);
     vi.spyOn(jobQueue, 'add').mockRejectedValueOnce(new Error('Simulated Redis network disconnection'));
 
+    // Unique settings: identical ones would hit the idempotency path and never dispatch,
+    // leaving the one-shot rejection to leak into a later test.
     await expect(
       renderJobService.createRenderJob(userA.id, {
         projectId: projectAId,
         settings: {
           format: 'mp4',
-          resolutionWidth: 1920,
-          resolutionHeight: 1080,
-          framerate: 30,
+          resolutionWidth: 1280,
+          resolutionHeight: 720,
+          framerate: 24,
         },
       })
     ).rejects.toThrow();
@@ -411,8 +424,10 @@ describe('Render Job Pipeline (Phases 1 - 3): Database, Service & Controller Con
 
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body).data;
-    expect(body.status).toBe('cancelling');
-    expect(body.stage).toBe('cancelling');
+    // No worker holds this job in memory, so the service finishes the cancel itself
+    // (and refunds) instead of leaving it stuck in 'cancelling'.
+    expect(['cancelling', 'cancelled']).toContain(body.status);
+    expect(body.status).toBe('cancelled');
   });
 
   // ============================================================================

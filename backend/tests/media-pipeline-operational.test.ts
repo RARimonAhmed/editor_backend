@@ -415,6 +415,9 @@ describe('Operational Media Ingestion Pipeline (Genuinely Non-Mocked)', () => {
   // 5. VALIDATION: Checksum SHA-256 Mismatch
   // ============================================================================
   it('Validation: Rejects upload completion when SHA-256 checksum mismatch occurs', async () => {
+    // Unique bytes so presign does not dedupe onto an asset an earlier test already made READY.
+    const uniqueBuffer = Buffer.concat([realVideoBuffer, Buffer.from(`integrity-${Date.now()}`)]);
+    const uniqueChecksum = crypto.createHash('sha256').update(uniqueBuffer).digest('hex');
     const presignRes = await app.inject({
       method: 'POST',
       url: '/v1/media/presign',
@@ -422,14 +425,14 @@ describe('Operational Media Ingestion Pipeline (Genuinely Non-Mocked)', () => {
       payload: {
         fileName: 'integrity_test.mp4',
         mimeType: 'video/mp4',
-        fileSizeBytes: realVideoBuffer.length,
+        fileSizeBytes: uniqueBuffer.length,
         category: 'video',
-        checksumSha256: realVideoChecksum,
+        checksumSha256: uniqueChecksum,
       },
     });
 
     const { mediaId, fileKey } = JSON.parse(presignRes.body).data;
-    await storageService.putObject(fileKey, realVideoBuffer, 'video/mp4');
+    await storageService.putObject(fileKey, uniqueBuffer, 'video/mp4');
 
     // Submit intentionally wrong checksum
     const completeRes = await app.inject({

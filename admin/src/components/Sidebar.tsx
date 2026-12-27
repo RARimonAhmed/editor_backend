@@ -30,6 +30,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate }) => 
         { label: 'Users & RBAC', path: '/users', icon: Users },
         { label: 'Projects & Timelines', path: '/projects', icon: FolderGit2 },
         { label: 'Media Assets', path: '/media', icon: Film },
+        { label: 'Creative Studio', path: '/creative', icon: Layers },
       ],
     },
     {

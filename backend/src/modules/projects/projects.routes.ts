@@ -1,6 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { projectsController } from './projects.controller.js';
 import { reviewController } from './review/review.controller.js';
+import { exportController } from '../jobs/export/export.controller.js';
 import { authenticate } from '../auth/auth.middleware.js';
 
 export async function projectsRoutes(fastify: FastifyInstance) {
@@ -279,6 +280,19 @@ export async function projectsRoutes(fastify: FastifyInstance) {
       },
     },
     projectsController.listSnapshots.bind(projectsController)
+  );
+
+  // 9d. Project Archive Bundle (Complete Standalone Export)
+  fastify.post(
+    '/:id/archive-bundle',
+    {
+      schema: {
+        description: 'Package complete standalone project archive containing timeline metadata, assets manifest, and checksums',
+        tags: ['Projects', 'Export'],
+        security: [{ bearerAuth: [] }],
+      },
+    },
+    exportController.createArchiveBundle.bind(exportController)
   );
 
   // 10. Version History

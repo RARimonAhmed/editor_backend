@@ -1,3 +1,4 @@
+import { env } from '../../config/env.js';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { authService, TokenPayload } from './auth.service.js';
 import { AuthenticationError, ForbiddenError } from '../../core/errors.js';
@@ -45,6 +46,8 @@ export async function optionalAuthenticate(request: FastifyRequest, _reply: Fast
   }
 
   // Fallback guest identity for local client operations (e.g. Flutter BackendAIProvider)
+  // Never in production: AI routes need a real user, so reject instead of impersonating a guest.
+  if (env.NODE_ENV === 'production') throw new AuthenticationError('Authentication required');
   request.user = {
     userId: 'guest_local_user',
     sessionId: 'guest_local_session',

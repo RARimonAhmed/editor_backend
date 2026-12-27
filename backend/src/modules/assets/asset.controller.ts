@@ -8,7 +8,7 @@ import {
   updateAssetSchema,
 } from './asset.schemas.js';
 import { createSuccessResponse } from '../../core/response.js';
-import { ValidationError, ForbiddenError } from '../../core/errors.js';
+import { ValidationError, ForbiddenError, NotFoundError } from '../../core/errors.js';
 
 export class AssetController {
   /**
@@ -19,7 +19,14 @@ export class AssetController {
     if (!parse.success) {
       throw new ValidationError('Invalid query parameters', parse.error.format());
     }
-    const result = await assetService.listAssets(parse.data);
+    const user = (request as any).user;
+    const isAdmin = user && (user.role === 'ADMIN' || user.role === 'SUPERADMIN' || user.isAdmin);
+    const queryData = { ...parse.data };
+    // Non-admin callers can NEVER see draft, review, or disabled items
+    if (!isAdmin) {
+      queryData.status = 'published';
+    }
+    const result = await assetService.listAssets(queryData);
     return reply.status(200).send(createSuccessResponse(result.items, { pagination: result }));
   }
 
@@ -28,7 +35,12 @@ export class AssetController {
    */
   async getAssetById(request: FastifyRequest, reply: FastifyReply) {
     const { id } = request.params as { id: string };
+    const user = (request as any).user;
+    const isAdmin = user && (user.role === 'ADMIN' || user.role === 'SUPERADMIN' || user.isAdmin);
     const asset = await assetService.getAssetById(id);
+    if (!isAdmin && asset.status !== 'published') {
+      throw new NotFoundError(`Creative asset not found: ${id}`);
+    }
     return reply.status(200).send(createSuccessResponse(asset));
   }
 

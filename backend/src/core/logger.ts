@@ -8,6 +8,27 @@ export const logger = pino({
     env: env.NODE_ENV,
   },
   timestamp: pino.stdTimeFunctions.isoTime,
+  redact: {
+    paths: [
+      'password',
+      '*.password',
+      'token',
+      '*.token',
+      'accessToken',
+      '*.accessToken',
+      'refreshToken',
+      '*.refreshToken',
+      'apiKey',
+      '*.apiKey',
+      'secret',
+      '*.secret',
+      'req.headers.authorization',
+      'headers.authorization',
+      'creditCard',
+      '*.creditCard',
+    ],
+    censor: '[REDACTED]',
+  },
   transport:
     env.NODE_ENV === 'development'
       ? {

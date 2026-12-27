@@ -1,6 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { mediaController } from './media.controller.js';
 import { mediaIntelligenceController } from './intelligence/media-intelligence.controller.js';
+import { performanceController } from './performance/performance.controller.js';
 import { authenticate } from '../auth/auth.middleware.js';
 
 export async function mediaRoutes(fastify: FastifyInstance) {
@@ -56,6 +57,31 @@ export async function mediaRoutes(fastify: FastifyInstance) {
       },
     },
     mediaController.directUpload.bind(mediaController)
+  );
+
+  // Performance & Storage Lifecycle Routes (Placed before /:id)
+  fastify.get(
+    '/performance/cache-stats',
+    {
+      schema: {
+        description: 'Get cache telemetry and memory metrics across render, thumbnail, waveform, and effect domains',
+        tags: ['Media Performance'],
+        security: [{ bearerAuth: [] }],
+      },
+    },
+    performanceController.getCacheStats.bind(performanceController)
+  );
+
+  fastify.post(
+    '/performance/cleanup',
+    {
+      schema: {
+        description: 'Execute storage lifecycle cleanup sweep for expired renders, temp files, and stale cache',
+        tags: ['Media Performance'],
+        security: [{ bearerAuth: [] }],
+      },
+    },
+    performanceController.runCleanup.bind(performanceController)
   );
 
   // 5. Folder Hierarchy Management (Placed before /:id)
@@ -186,6 +212,106 @@ export async function mediaRoutes(fastify: FastifyInstance) {
       },
     },
     mediaController.getById.bind(mediaController)
+  );
+
+  // 7a. Get Secure Media Download URL
+  fastify.get(
+    '/:id/download',
+    {
+      schema: {
+        description: 'Get secure signed download URL for media asset (strictly scoped to owner)',
+        tags: ['Media Assets'],
+        security: [{ bearerAuth: [] }],
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: {
+            id: { type: 'string' },
+          },
+        },
+      },
+    },
+    mediaController.getDownload.bind(mediaController)
+  );
+
+  // 7b. Get Streaming URL
+  fastify.get(
+    '/:id/stream',
+    {
+      schema: {
+        description: 'Get streaming or proxy URL for media playback',
+        tags: ['Media Assets'],
+        security: [{ bearerAuth: [] }],
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: {
+            id: { type: 'string' },
+          },
+        },
+      },
+    },
+    mediaController.getStream.bind(mediaController)
+  );
+
+  // 7c. Generate Signed URL for Asset
+  fastify.post(
+    '/:id/signed-url',
+    {
+      schema: {
+        description: 'Generate temporary presigned URL for owner asset access',
+        tags: ['Media Assets'],
+        security: [{ bearerAuth: [] }],
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: {
+            id: { type: 'string' },
+          },
+        },
+      },
+    },
+    mediaController.getSignedUrl.bind(mediaController)
+  );
+
+  // 7d. Generate On-Demand Editing Proxy
+  fastify.post(
+    '/:id/proxy',
+    {
+      schema: {
+        description: 'Trigger on-demand lightweight proxy generation for timeline scrub and edit performance',
+        tags: ['Media Performance'],
+        security: [{ bearerAuth: [] }],
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: {
+            id: { type: 'string' },
+          },
+        },
+      },
+    },
+    performanceController.requestProxy.bind(performanceController)
+  );
+
+  // 7e. Get Signed CDN Edge URL
+  fastify.get(
+    '/:id/cdn-url',
+    {
+      schema: {
+        description: 'Get signed CDN URL with token authentication and immutable caching headers',
+        tags: ['Media Performance'],
+        security: [{ bearerAuth: [] }],
+        params: {
+          type: 'object',
+          required: ['id'],
+          properties: {
+            id: { type: 'string' },
+          },
+        },
+      },
+    },
+    performanceController.getCdnUrl.bind(performanceController)
   );
 
   // 8. Rename Media

@@ -34,6 +34,7 @@ const createRenderJobSchema = z.object({
   projectVersionId: z.string().uuid().optional(),
   versionNumber: z.number().int().positive().optional(),
   version: z.number().int().positive().optional(),
+  renderGraph: z.any().optional(),
   settings: renderSettingsSchema.optional(),
 
   // Also support flat top-level parameters for seamless client compatibility
@@ -105,12 +106,25 @@ export class RenderJobController {
         projectId: body.projectId,
         projectVersionId: body.projectVersionId,
         versionNumber: body.versionNumber || body.version,
+        renderGraph: body.renderGraph,
         settings: mergedSettings,
       },
       userRole
     );
 
     return reply.status(202).send(createSuccessResponse(job));
+  }
+
+  /**
+   * POST /api/v1/jobs/render/validate-graph
+   */
+  async validateRenderGraph(request: FastifyRequest, reply: FastifyReply) {
+    const graph = request.body as any;
+    if (!graph || typeof graph !== 'object') {
+      throw new ValidationError('Render graph payload must be an object');
+    }
+    renderJobService.validateRenderGraph(graph);
+    return reply.status(200).send(createSuccessResponse({ valid: true, message: 'Render graph specification is compliant' }));
   }
 
   /**
@@ -146,6 +160,18 @@ export class RenderJobController {
     const userRole = request.user.role;
     const expiresIn = request.query.expiresIn ? Number(request.query.expiresIn) : 3600;
     const result = await renderJobService.getDownloadUrl(request.params.id, userId, expiresIn, userRole);
+
+    // Audit download event
+    const { exportService } = await import('./export/export.service.js');
+    exportService.recordDownload(
+      userId,
+      request.params.id,
+      'render_output',
+      result.sizeBytes || 0,
+      result.format,
+      request.ip,
+      request.headers['user-agent']
+    );
 
     return reply.status(200).send(createSuccessResponse(result));
   }
