@@ -1,5 +1,6 @@
 import { EventEmitter } from 'events';
 import { v4 as uuidv4 } from 'uuid';
+import { env } from '../../config/env.js';
 import { logger } from '../../core/logger.js';
 
 export type JobStatus = 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled';
@@ -68,6 +69,8 @@ export class MemoryJobQueue extends EventEmitter implements IJobQueue {
   private jobs = new Map<string, Job>();
   private processors = new Map<string, JobProcessor>();
   private deadLetterJobs = new Map<string, Job>();
+  private busy = new Map<string, number>(); // per type
+  private waiting: Array<{ job: Job; processor: JobProcessor }> = [];
 
   async isHealthy(): Promise<boolean> {
     return true;
@@ -86,6 +89,7 @@ export class MemoryJobQueue extends EventEmitter implements IJobQueue {
     this.jobs.clear();
     this.processors.clear();
     this.deadLetterJobs.clear();
+    this.waiting = [];
     this.removeAllListeners();
   }
 
@@ -254,7 +258,27 @@ export class MemoryJobQueue extends EventEmitter implements IJobQueue {
     this.emit(`progress:${id}`, job);
   }
 
-  private async executeJob(job: Job, processor: JobProcessor) {
+  /** Not more at once than WORKER_CONCURRENCY of one type, like BullMQ. */
+  private async executeJob(job: Job, processor: JobProcessor): Promise<void> {
+    const busy = this.busy.get(job.type) ?? 0;
+    if (busy >= env.WORKER_CONCURRENCY) {
+      if (!this.waiting.some((w) => w.job === job)) this.waiting.push({ job, processor });
+      return;
+    }
+    this.busy.set(job.type, busy + 1);
+    try {
+      await this.runJob(job, processor);
+    } finally {
+      this.busy.set(job.type, this.busy.get(job.type)! - 1);
+      const next = this.waiting.findIndex((w) => w.job.type === job.type);
+      if (next >= 0) {
+        const [w] = this.waiting.splice(next, 1);
+        void this.executeJob(w.job, w.processor);
+      }
+    }
+  }
+
+  private async runJob(job: Job, processor: JobProcessor) {
     if (job.status === 'cancelled') {
       return;
     }

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { db } from '../../database/client.js';
+import { PersistentMap } from '../../database/persistent-store.js';
 import { ProjectDocument } from '../projects/projects.service.js';
 import {
   BrandKit,
@@ -299,6 +299,8 @@ export const SOCIAL_EXPORT_PRESETS: SocialExportPreset[] = [
   },
 ];
 
+const brandKits = new PersistentMap<BrandKit>('brand.kits'); // by user
+
 export class BrandService {
   /**
    * Return predefined social export presets, optionally filtered by platform
@@ -321,46 +323,8 @@ export class BrandService {
    * Retrieve active brand kit for a user, or default structure if not yet customized
    */
   public async getBrandKit(userId: string): Promise<BrandKit> {
-    const existing = await db.query<{
-      id: string;
-      user_id: string;
-      name: string;
-      logo: any;
-      colors: any;
-      fonts: any;
-      intro: any;
-      outro: any;
-      watermark: any;
-      cta: any;
-      social_handles: any;
-      created_at: string;
-      updated_at: string;
-    }>(
-      `SELECT * FROM brand_kits WHERE user_id = $1 LIMIT 1;`,
-      [userId]
-    );
-
-    if (existing.rows.length > 0) {
-      const row = existing.rows[0];
-      return {
-        id: row.id,
-        userId: row.user_id,
-        name: row.name,
-        logo: typeof row.logo === 'string' ? JSON.parse(row.logo) : row.logo,
-        colors: typeof row.colors === 'string' ? JSON.parse(row.colors) : row.colors,
-        fonts: typeof row.fonts === 'string' ? JSON.parse(row.fonts) : row.fonts,
-        intro: typeof row.intro === 'string' ? JSON.parse(row.intro) : row.intro,
-        outro: typeof row.outro === 'string' ? JSON.parse(row.outro) : row.outro,
-        watermark: typeof row.watermark === 'string' ? JSON.parse(row.watermark) : row.watermark,
-        cta: typeof row.cta === 'string' ? JSON.parse(row.cta) : row.cta,
-        socialHandles:
-          typeof row.social_handles === 'string'
-            ? JSON.parse(row.social_handles)
-            : row.social_handles,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-      };
-    }
+    const existing = brandKits.get(userId);
+    if (existing) return existing;
 
     // Default Brand Kit for new user
     return {
@@ -424,47 +388,7 @@ export class BrandService {
       updatedAt: new Date().toISOString(),
     };
 
-    if (existing.id === 'default') {
-      await db.query(
-        `INSERT INTO brand_kits (id, user_id, name, logo, colors, fonts, intro, outro, watermark, cta, social_handles, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13);`,
-        [
-          updatedKit.id,
-          userId,
-          updatedKit.name,
-          JSON.stringify(updatedKit.logo),
-          JSON.stringify(updatedKit.colors),
-          JSON.stringify(updatedKit.fonts),
-          JSON.stringify(updatedKit.intro),
-          JSON.stringify(updatedKit.outro),
-          JSON.stringify(updatedKit.watermark),
-          JSON.stringify(updatedKit.cta),
-          JSON.stringify(updatedKit.socialHandles),
-          updatedKit.createdAt,
-          updatedKit.updatedAt,
-        ]
-      );
-    } else {
-      await db.query(
-        `UPDATE brand_kits
-         SET name = $1, logo = $2, colors = $3, fonts = $4, intro = $5, outro = $6, watermark = $7, cta = $8, social_handles = $9, updated_at = $10
-         WHERE id = $11;`,
-        [
-          updatedKit.name,
-          JSON.stringify(updatedKit.logo),
-          JSON.stringify(updatedKit.colors),
-          JSON.stringify(updatedKit.fonts),
-          JSON.stringify(updatedKit.intro),
-          JSON.stringify(updatedKit.outro),
-          JSON.stringify(updatedKit.watermark),
-          JSON.stringify(updatedKit.cta),
-          JSON.stringify(updatedKit.socialHandles),
-          updatedKit.updatedAt,
-          updatedKit.id,
-        ]
-      );
-    }
-
+    brandKits.set(userId, updatedKit);
     return updatedKit;
   }
 

@@ -18,6 +18,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import crypto from 'crypto';
 import { env } from '../../config/env.js';
 import { logger } from '../../core/logger.js';
+import { LocalStorageService } from './local.js';
 
 export interface PresignedUrlResult {
   url: string;
@@ -39,7 +40,7 @@ export interface ObjectMetadataResult {
 
 export interface StorageHealthResult {
   healthy: boolean;
-  driver: 's3' | 'mock';
+  driver: 's3' | 'local' | 'mock';
   bucket: string;
   latencyMs: number;
   error?: string;
@@ -818,6 +819,8 @@ export class MockStorageService implements IStorageService {
 }
 
 export function createStorageService(): IStorageService {
+  if (env.STORAGE_DRIVER === 'local') return new LocalStorageService();
+
   if (env.NODE_ENV === 'production') {
     if (env.STORAGE_DRIVER !== 's3') {
       const msg = `[StorageService FATAL] Production mode requires real object storage (STORAGE_DRIVER=s3). Mock storage is strictly prohibited in production.`;

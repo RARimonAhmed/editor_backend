@@ -1,12 +1,15 @@
 import crypto from 'crypto';
 import { db } from './client.js';
+import { MySqlDatabaseClient } from './mysql-client.js';
+import { MySqlStateTable, PostgresStateTable, SupersededError, type StateTable } from './state-table.js';
 import { logger } from '../core/logger.js';
 
 /**
  * The services work on Maps, Sets and lists in memory. Those made here are also kept in the
  * `app_state` table: loaded at start, written before a changing request is answered.
  *
- * shortcut: everything is held in memory by ONE server process, a second one would overwrite it.
+ * shortcut: everything is held in memory by ONE server process. A second one takes the table over and the first
+ * one stops: some hosts start the new process before they end the old one.
  * Move a store to its own SQL table before running several API servers, or when memory gets short.
  */
 
@@ -213,29 +216,31 @@ export function persistentList<T extends { id: string }>(name: string, newest: '
 
 /** Loads everything kept. From here on changes are written. */
 export async function startPersistence(): Promise<void> {
-  await db.query(`CREATE TABLE IF NOT EXISTS app_state (
-    seq BIGSERIAL,
-    store TEXT NOT NULL,
-    key TEXT NOT NULL,
-    value JSON,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (store, key)
-  );`);
+  table = db instanceof MySqlDatabaseClient ? new MySqlStateTable(db.pool) : new PostgresStateTable(db);
+  await table.open(owner); // before loading: what the old process still wrote is loaded, later it cannot write
 
   written.clear();
   let count = 0;
   for (const store of stores) {
     for (const { key, value } of store.seeds()) written.set(rowId(store.name, key), hash(encode(value)));
-    const { rows } = await db.query<{ key: string; value: string | null }>(
-      'SELECT key, value::text AS value FROM app_state WHERE store = $1 ORDER BY seq;',
-      [store.name]
-    );
-    store.load(rows.map(({ key, value }) => ({ key, value: value === null ? null : JSON.parse(value) })));
-    for (const { key, value } of rows) written.set(rowId(store.name, key), value === null ? '' : hash(value));
+    const rows = await table.load(store.name);
+    store.load(rows.map(({ key, text }) => ({ key, value: text === null ? null : JSON.parse(text) })));
+    for (const { key, text } of rows) written.set(rowId(store.name, key), text === null ? '' : hash(text));
     count += rows.length;
   }
   running = true;
-  timer = setInterval(() => flush().catch((err) => logger.error({ err }, 'Saving to the database failed, trying again')), 5000);
+  timer = setInterval(async () => {
+    try {
+      await flush();
+      await table.write(owner, []); // still ours?
+    } catch (err) {
+      if (err instanceof SupersededError) {
+        logger.fatal(err.message);
+        process.exit(1);
+      }
+      logger.error({ err }, 'Saving to the database failed, trying again');
+    }
+  }, 5000);
   timer.unref();
   logger.info({ stores: stores.length, records: count }, 'Saved data loaded from the database');
 }
@@ -250,6 +255,8 @@ export async function stopPersistence(): Promise<void> {
   }
 }
 
+const owner = crypto.randomUUID();
+let table: StateTable;
 let timer: NodeJS.Timeout | undefined;
 let current: Promise<void> | undefined;
 let next: Promise<void> | undefined;
@@ -287,13 +294,8 @@ async function write(): Promise<void> {
 
   if (batch.size > 0) {
     const rows = [...batch.values()];
-    // One statement, so all of it is stored or nothing (credits and what they paid for stay together)
-    await db.query(
-      `INSERT INTO app_state (store, key, value)
-       SELECT s, k, v::json FROM unnest($1::text[], $2::text[], $3::text[]) WITH ORDINALITY AS t(s, k, v, n) ORDER BY n
-       ON CONFLICT (store, key) DO UPDATE SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP;`,
-      [rows.map((r) => r.store), rows.map((r) => r.key), rows.map((r) => r.text)]
-    );
+    // All of it is stored or nothing (credits and what they paid for stay together)
+    await table.write(owner, rows);
     for (const [id, row] of batch) written.set(id, row.hash);
   }
   for (const store of stores) store.saved(start);

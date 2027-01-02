@@ -5,18 +5,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 /** What PostgreSQL would hold. It stays while the "server" (all modules) is loaded anew. */
 let table: Map<string, { store: string; key: string; value: string | null }>;
 let broken: boolean;
+let saving: NodeJS.Timeout | undefined; // of the server that "crashed", it must not go on
 
 /** Starts the server as after a crash: nothing in memory, only the table. */
 async function boot() {
+  clearInterval(saving);
   vi.resetModules();
   const { db } = await import('../src/database/client.js');
   const real = db.query.bind(db);
   db.query = (async (sql: string, params: any[] = []) => {
     if (!sql.includes('app_state')) return real(sql, params);
     if (sql.startsWith('CREATE TABLE')) return { rows: [] };
-    if (sql.startsWith('SELECT')) return { rows: [...table.values()].filter((r) => r.store === params[0]) };
+    if (sql.startsWith('SELECT')) {
+      const rows = [...table.values()].filter((r) => r.store === params[0] && (params[1] ?? r.key) === r.key);
+      return { rows: rows.map(({ key, value }) => ({ key, text: value })) };
+    }
     if (broken) throw new Error('database is down');
-    const [names, keys, values] = params as [string[], string[], Array<string | null>];
+    const [names, keys, values] = params.map((p) => [p].flat()) as [string[], string[], Array<string | null>];
     names.forEach((store, i) => {
       const old = table.get(`${store}\n${keys[i]}`);
       if (old) old.value = values[i];
@@ -28,7 +33,10 @@ async function boot() {
   // Every module with a store has to be loaded first, like in server.ts
   const { buildApp } = await import('../src/app.js');
   const { startPersistence, flush } = await import('../src/database/persistent-store.js');
+  const timers = vi.spyOn(globalThis, 'setInterval');
   await startPersistence();
+  saving = timers.mock.results.at(-1)!.value;
+  timers.mockRestore();
   const app = await buildApp();
   const call = async (method: any, url: string, token?: string, payload?: any) => {
     const res = await app.inject({ method, url: `/api/v1${url}`, payload, headers: token ? { authorization: `Bearer ${token}` } : {} });
@@ -44,7 +52,10 @@ beforeEach(() => {
   table = new Map();
   broken = false;
 });
-afterEach(() => vi.resetModules());
+afterEach(() => {
+  clearInterval(saving);
+  vi.resetModules();
+});
 
 describe('data after a server restart', () => {
   it('keeps the account, the login, the project with its versions and the credits', async () => {

@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import path from 'path';
 import crypto from 'crypto';
+import { env } from '../../config/env.js';
 import { storageService, PresignedUrlResult, MultipartPartInfo } from '../../services/storage/index.js';
 import { db } from '../../database/client.js';
 import { jobQueue } from '../../services/queue/index.js';
@@ -308,6 +309,11 @@ export class MediaService {
       throw new ValidationError(
         `File size ${input.fileSizeBytes} bytes exceeds the maximum allowed limit of ${maxMb} MB for ${category} assets.`
       );
+    }
+
+    if (!storageService.validateObjectSize(input.fileSizeBytes)) {
+      const maxMb = Math.round(env.STORAGE_MAX_UPLOAD_SIZE_BYTES / (1024 * 1024));
+      throw new ValidationError(`This server takes files up to ${maxMb} MB.`);
     }
 
     // 2b. Folder validation

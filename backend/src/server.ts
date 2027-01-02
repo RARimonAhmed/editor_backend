@@ -2,10 +2,13 @@ import { buildApp } from './app.js';
 import { env } from './config/env.js';
 import { logger } from './core/logger.js';
 import { db } from './database/client.js';
+import { MySqlDatabaseClient } from './database/mysql-client.js';
 import { runMigrations } from './database/migrate.js';
 import { startPersistence, stopPersistence } from './database/persistent-store.js';
 import { redisService } from './services/redis/index.js';
 import { jobQueue } from './services/queue/index.js';
+import { failInterruptedJobs } from './services/queue/interrupted.js';
+import { storageService } from './services/storage/index.js';
 
 async function startServer() {
   try {
@@ -17,7 +20,7 @@ async function startServer() {
       }
       logger.warn('Database connection check failed during startup; continuing in dev/fallback mode.');
     } else {
-      if (env.NODE_ENV === 'production') await runMigrations();
+      if (env.NODE_ENV === 'production' && !(db instanceof MySqlDatabaseClient)) await runMigrations();
       const migrationResult = await db.verifyMigrations();
       if (!migrationResult.verified) {
         const msg = `Database migration verification failed: ${migrationResult.pendingCount} pending migrations (${migrationResult.pending.join(', ')})`;
@@ -32,6 +35,11 @@ async function startServer() {
     }
 
     const app = await buildApp();
+    if (env.REDIS_URL === 'none') {
+      const count = await failInterruptedJobs();
+      if (count > 0) logger.warn({ count }, 'Jobs cut off by the last restart were marked as failed');
+    }
+    if (env.STORAGE_DRIVER === 'local') await storageService.abortExpiredMultipartUploads();
 
     const address = await app.listen({
       port: env.PORT,

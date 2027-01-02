@@ -17,8 +17,8 @@ export class BullMQJobQueue extends EventEmitter implements IJobQueue {
   constructor() {
     super();
 
-    if (env.NODE_ENV === 'test') {
-      logger.info('Using in-memory queue fallback for tests');
+    if (env.NODE_ENV === 'test' || env.REDIS_URL === 'none') {
+      logger.info('Jobs wait in this process, no Redis');
       this.activateFallback();
       return;
     }

@@ -189,6 +189,8 @@ export class RealRedisService implements IRedisService {
 }
 
 export function createRedisService(): IRedisService {
+  if (env.REDIS_URL === 'none') return new MemoryRedisService();
+
   if (env.NODE_ENV === 'production') {
     if (env.REDIS_ENABLE_FALLBACK) {
       const msg = '[RedisService FATAL] Production mode prohibits REDIS_ENABLE_FALLBACK. Must use a real dedicated Redis instance.';

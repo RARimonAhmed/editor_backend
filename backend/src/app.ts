@@ -20,6 +20,8 @@ import { db } from './database/client.js';
 import { flush } from './database/persistent-store.js';
 import { redisService } from './services/redis/index.js';
 import { storageService } from './services/storage/index.js';
+import { LocalStorageService } from './services/storage/local.js';
+import { localStorageRoutes } from './services/storage/local.routes.js';
 import { jobQueue } from './services/queue/index.js';
 
 
@@ -365,6 +367,10 @@ export async function buildApp(): Promise<FastifyInstance> {
     v1.get('/search/media', { preHandler: [authenticate] }, mediaIntelligenceController.searchMediaGet.bind(mediaIntelligenceController));
   };
 
+  if (storageService instanceof LocalStorageService) {
+    await app.register(localStorageRoutes, { prefix: '/files', storage: storageService });
+  }
+
   // Register on both /api/v1 and /v1 for complete client compatibility
   await app.register(registerV1Modules, { prefix: '/api/v1' });
   await app.register(registerV1Modules, { prefix: '/v1' });
@@ -392,7 +398,6 @@ export async function buildApp(): Promise<FastifyInstance> {
     await app.register(fastifyStatic, {
       root: adminDistPath,
       prefix: '/admin/',
-      decorateReply: false,
     });
 
     app.get('/admin', async (_req, reply) => {

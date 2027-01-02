@@ -30,7 +30,7 @@ const envSchema = z
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
 
-    // Database (PostgreSQL)
+    // Database: postgresql://… or mysql://…
     DATABASE_URL: z.string().default('postgresql://postgres:postgres@localhost:5432/my_editor_db'),
     DATABASE_POOL_MIN: z.coerce.number().int().nonnegative().default(2),
     DATABASE_POOL_MAX: z.coerce.number().int().positive().default(20),
@@ -41,7 +41,7 @@ const envSchema = z
     DATABASE_SSL_REJECT_UNAUTHORIZED: envBool().default(true),
     DATABASE_SSL_CA: z.string().optional(),
 
-    // Redis
+    // Redis. "none": cache and jobs stay in the one server process (shared hosting)
     REDIS_URL: z.string().default('redis://localhost:6379'),
     REDIS_ENABLE_FALLBACK: envBool().default(false),
     REDIS_TLS: envBool().default(false),
@@ -49,7 +49,8 @@ const envSchema = z
     REDIS_MAX_RETRIES: z.coerce.number().int().positive().default(5),
 
     // Storage
-    STORAGE_DRIVER: z.enum(['s3', 'mock']).default('s3'),
+    STORAGE_DRIVER: z.enum(['s3', 'local', 'mock']).default('s3'), // local: on this server's disk
+    STORAGE_LOCAL_DIR: z.string().default('storage'),
     STORAGE_ENDPOINT: z.string().optional().default('http://localhost:9000'),
     STORAGE_REGION: z.string().default('us-east-1'),
     STORAGE_BUCKET: z.string().default('my-editor-assets'),
@@ -99,7 +100,7 @@ const envSchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['REDIS_ENABLE_FALLBACK'],
-          message: 'FATAL: REDIS_ENABLE_FALLBACK cannot be enabled in production. Real Redis is required.',
+          message: 'FATAL: REDIS_ENABLE_FALLBACK cannot be enabled in production. Use a real Redis, or REDIS_URL=none for one server process.',
         });
       }
 
@@ -107,7 +108,16 @@ const envSchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['STORAGE_DRIVER'],
-          message: 'FATAL: STORAGE_DRIVER cannot be set to "mock" in production. S3-compatible storage is required.',
+          message: 'FATAL: STORAGE_DRIVER cannot be set to "mock" in production. Use "s3" or "local".',
+        });
+      }
+
+      // Shared hosting: the links to the files have to open from outside
+      if (data.STORAGE_DRIVER === 'local' && !/^https:\/\/(?!localhost).+\/files\/?$/.test(data.STORAGE_PUBLIC_URL_PREFIX)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['STORAGE_PUBLIC_URL_PREFIX'],
+          message: 'FATAL: With STORAGE_DRIVER=local this must be https://<your API domain>/files',
         });
       }
 

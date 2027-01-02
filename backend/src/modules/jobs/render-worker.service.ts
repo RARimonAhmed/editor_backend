@@ -959,7 +959,7 @@ export class RenderWorkerService {
   /**
    * Handles job failure, compensation refund, and safe error persistence
    */
-  private async handleJobFailure(job: RenderJob, err: Error): Promise<void> {
+  async handleJobFailure(job: RenderJob, err: Error): Promise<void> {
     const safeError = err.message.replace(/([a-zA-Z0-9_\-]{20,})/g, '[REDACTED]');
     const now = new Date().toISOString();
 
