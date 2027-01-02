@@ -17,9 +17,10 @@ import { storageService } from '../../../services/storage/index.js';
 import { db } from '../../../database/client.js';
 import { NotFoundError, ForbiddenError, ValidationError } from '../../../core/errors.js';
 import { logger } from '../../../core/logger.js';
+import { PersistentMap } from '../../../database/persistent-store.js';
 
 // In-memory transcription store for instant access and unit testing
-const mockTranscriptions = new Map<string, TranscriptionDocument>();
+const mockTranscriptions = new PersistentMap<TranscriptionDocument>('ai.transcriptions');
 
 const SPEAKER_PALETTE = ['#38BDF8', '#A855F7', '#34D399', '#FB923C', '#F43F5E', '#FBBF24'];
 

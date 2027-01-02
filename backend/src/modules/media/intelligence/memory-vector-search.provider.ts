@@ -15,7 +15,7 @@ export class MemoryVectorSearchProvider implements ISearchIndexProvider {
   readonly id = 'memory_vector_search';
   readonly name = 'In-Memory Multi-Modal Vector Search Provider';
 
-  private index = new Map<string, MediaIntelligenceMetadata>();
+  constructor(private readonly index: Map<string, MediaIntelligenceMetadata> = new Map()) {}
 
   async indexMedia(mediaId: string, intelligence: MediaIntelligenceMetadata): Promise<void> {
     this.index.set(mediaId, intelligence);

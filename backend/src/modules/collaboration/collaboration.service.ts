@@ -14,10 +14,11 @@ import { db } from '../../database/client.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../core/errors.js';
 import { logger } from '../../core/logger.js';
 import { realtimeService } from '../realtime/realtime.service.js';
+import { PersistentMap } from '../../database/persistent-store.js';
 
 // In-memory repositories for high-speed lookup and tests
-export const mockCollaborators = new Map<string, ProjectCollaborator>();
-export const mockShareLinks = new Map<string, ProjectShareLink>();
+export const mockCollaborators = new PersistentMap<ProjectCollaborator>('collaboration.members');
+export const mockShareLinks = new PersistentMap<ProjectShareLink>('collaboration.links');
 
 export class CollaborationService {
   /**

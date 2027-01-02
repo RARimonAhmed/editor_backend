@@ -18,6 +18,7 @@ import {
   ProjectAsset,
   ProjectSettings,
 } from './projects.schemas.js';
+import { PersistentMap } from '../../database/persistent-store.js';
 
 export interface ProjectMetadata {
   id: string;
@@ -127,8 +128,8 @@ export function enrichProjectForFlutter(doc: ProjectDocument): ProjectDocument {
 }
 
 // In-memory repositories for test/mock resilience
-export const mockProjects = new Map<string, ProjectDocument>();
-export const mockVersionHistory = new Map<string, ProjectVersionRecord[]>();
+export const mockProjects = new PersistentMap<ProjectDocument>('projects', [], { scan: false });
+export const mockVersionHistory = new PersistentMap<ProjectVersionRecord[]>('projects.versions', [], { items: (v) => v.id });
 
 export class ProjectsService {
   // ============================================================================

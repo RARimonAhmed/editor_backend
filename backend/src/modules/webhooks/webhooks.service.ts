@@ -13,14 +13,23 @@ import { realtimeService } from '../realtime/realtime.service.js';
 import { env } from '../../config/env.js';
 import { UnauthorizedError, ValidationError, NotFoundError } from '../../core/errors.js';
 import { logger } from '../../core/logger.js';
+import { PersistentMap, PersistentSet } from '../../database/persistent-store.js';
 
 // In-memory repositories for idempotency, delivery tracking, and dead-letter queue
-export const processedWebhookIds = new Set<string>();
+export const processedWebhookIds = new PersistentSet('webhooks.processed');
 export const webhookDeliveryHistory = new Map<string, WebhookDeliveryRecord>();
-export const webhookDeadLetterQueue = new Map<string, WebhookDeadLetterEntry>();
+export const webhookDeadLetterQueue = new PersistentMap<WebhookDeadLetterEntry>('webhooks.deadLetters');
 
 export class WebhooksService {
-  private providerSecrets: Record<string, string> = {
+  // In production only what the server's .env holds, the defaults stand in the public source
+  private providerSecrets: Record<string, string | undefined> = env.NODE_ENV === 'production' ? {
+    stripe: env.STRIPE_WEBHOOK_SECRET,
+    mux: process.env.MUX_WEBHOOK_SECRET,
+    replicate: process.env.REPLICATE_WEBHOOK_SECRET,
+    elevenlabs: process.env.ELEVENLABS_WEBHOOK_SECRET,
+    worker: env.INTERNAL_WEBHOOK_SECRET,
+    generic: process.env.GENERIC_WEBHOOK_SECRET,
+  } : {
     stripe: env.STRIPE_WEBHOOK_SECRET || 'whsec_stripe_production_secret_32bytes!',
     mux: process.env.MUX_WEBHOOK_SECRET || 'mux_test_secret_key_1234567890',
     replicate: process.env.REPLICATE_WEBHOOK_SECRET || 'replicate_test_secret_key_1234567890',
@@ -45,7 +54,7 @@ export class WebhooksService {
 
     try {
       // In test mode, allow valid mock signature prefixes
-      if (signature === 'sig_test_valid' || signature === 'test_signature_valid') {
+      if (env.NODE_ENV !== 'production' && (signature === 'sig_test_valid' || signature === 'test_signature_valid')) {
         return true;
       }
 

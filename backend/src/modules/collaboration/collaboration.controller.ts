@@ -14,7 +14,7 @@ export class CollaborationController {
     const parsed = inviteCollaboratorSchema.parse(request.body);
 
     const collaborator = await collaborationService.inviteCollaborator(projectId, userId, parsed as any);
-    reply.status(201).send({
+    return reply.status(201).send({
       success: true,
       data: collaborator,
     });
@@ -25,7 +25,7 @@ export class CollaborationController {
     const { id: projectId } = request.params as { id: string };
 
     const data = await collaborationService.listCollaborators(projectId, userId);
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data,
     });
@@ -37,7 +37,7 @@ export class CollaborationController {
     const parsed = updateCollaboratorRoleSchema.parse(request.body);
 
     const updated = await collaborationService.updateRole(projectId, userId, targetUserId, parsed.role);
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: updated,
     });
@@ -48,7 +48,7 @@ export class CollaborationController {
     const { id: projectId, userId: targetUserId } = request.params as { id: string; userId: string };
 
     const result = await collaborationService.removeCollaborator(projectId, userId, targetUserId);
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: result,
     });
@@ -59,7 +59,7 @@ export class CollaborationController {
     const { id: projectId } = request.params as { id: string };
 
     const result = await collaborationService.leaveProject(projectId, userId);
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: result,
     });
@@ -71,7 +71,7 @@ export class CollaborationController {
     const parsed = createShareLinkSchema.parse(request.body || {});
 
     const link = await collaborationService.createShareLink(projectId, userId, parsed as any);
-    reply.status(201).send({
+    return reply.status(201).send({
       success: true,
       data: {
         ...link,
@@ -85,7 +85,7 @@ export class CollaborationController {
     const { id: projectId } = request.params as { id: string };
 
     const link = await collaborationService.getShareLink(projectId, userId);
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: link ? { ...link, shareUrl: `/v1/projects/shared/${link.token}` } : null,
     });
@@ -96,7 +96,7 @@ export class CollaborationController {
     const { id: projectId } = request.params as { id: string };
 
     const result = await collaborationService.revokeShareLink(projectId, userId);
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: result,
     });
@@ -108,7 +108,7 @@ export class CollaborationController {
     const parsed = accessShareLinkSchema.parse(body);
 
     const result = await collaborationService.accessSharedProject(token, parsed.password);
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: result,
     });
@@ -120,7 +120,7 @@ export class CollaborationController {
   async getPresence(request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply): Promise<void> {
     const { presenceService } = await import('./presence.service.js');
     const result = presenceService.getPresence(request.params.id);
-    reply.status(200).send({ success: true, data: result });
+    return reply.status(200).send({ success: true, data: result });
   }
 
   async heartbeat(
@@ -133,7 +133,7 @@ export class CollaborationController {
     const userId = request.user!.userId;
     const { presenceService } = await import('./presence.service.js');
     const user = presenceService.heartbeat(request.params.id, userId, request.body);
-    reply.status(200).send({ success: true, data: user });
+    return reply.status(200).send({ success: true, data: user });
   }
 
   // ============================================================================
@@ -146,7 +146,7 @@ export class CollaborationController {
     const userId = request.user!.userId;
     const { reviewService } = await import('../projects/review/review.service.js');
     const result = await reviewService.submitForReview(request.params.id, userId, request.body?.notes);
-    reply.status(200).send({ success: true, data: result });
+    return reply.status(200).send({ success: true, data: result });
   }
 
   async decideReview(
@@ -160,7 +160,7 @@ export class CollaborationController {
     const { decision, feedback } = request.body;
     const { reviewService } = await import('../projects/review/review.service.js');
     const result = await reviewService.decideReview(request.params.id, userId, decision, feedback);
-    reply.status(200).send({ success: true, data: result });
+    return reply.status(200).send({ success: true, data: result });
   }
 
   async getReviewStatus(
@@ -170,7 +170,7 @@ export class CollaborationController {
     const userId = request.user!.userId;
     const { reviewService } = await import('../projects/review/review.service.js');
     const result = await reviewService.getReviewStatus(request.params.id, userId);
-    reply.status(200).send({ success: true, data: result });
+    return reply.status(200).send({ success: true, data: result });
   }
 }
 

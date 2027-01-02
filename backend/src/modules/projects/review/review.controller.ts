@@ -20,7 +20,7 @@ export class ReviewController {
     const parsed = createSnapshotSchema.parse(request.body);
 
     const snapshot = await reviewService.createSnapshot(projectId, userId, parsed);
-    reply.status(201).send({
+    return reply.status(201).send({
       success: true,
       data: snapshot,
     });
@@ -31,7 +31,7 @@ export class ReviewController {
     const { id: projectId } = request.params as { id: string };
 
     const snapshots = await reviewService.listSnapshots(projectId, userId);
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: snapshots,
     });
@@ -42,7 +42,7 @@ export class ReviewController {
     const { id: projectId, versionNumber } = request.params as { id: string; versionNumber: string };
 
     const snapshot = await reviewService.getSnapshot(projectId, parseInt(versionNumber, 10), userId);
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: snapshot,
     });
@@ -60,7 +60,7 @@ export class ReviewController {
       parsed.expectedVersion
     );
 
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: result,
     });
@@ -78,7 +78,7 @@ export class ReviewController {
       userId
     );
 
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: diff,
     });
@@ -94,7 +94,7 @@ export class ReviewController {
     const parsed = createCommentSchema.parse(request.body);
 
     const comment = await reviewService.createComment(projectId, userId, parsed as any);
-    reply.status(201).send({
+    return reply.status(201).send({
       success: true,
       data: comment,
     });
@@ -106,7 +106,7 @@ export class ReviewController {
     const parsed = listCommentsQuerySchema.parse(request.query || {});
 
     const comments = await reviewService.listComments(projectId, userId, parsed as any);
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: comments,
     });
@@ -119,7 +119,7 @@ export class ReviewController {
 
     const status = parsed.status || 'RESOLVED';
     const comment = await reviewService.resolveComment(projectId, commentId, userId, status);
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: comment,
     });
@@ -130,7 +130,7 @@ export class ReviewController {
     const { id: projectId, commentId } = request.params as { id: string; commentId: string };
 
     const result = await reviewService.deleteComment(projectId, commentId, userId);
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: result,
     });

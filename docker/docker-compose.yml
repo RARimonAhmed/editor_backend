@@ -1,37 +1,32 @@
-version: '3.8'
+# The whole server on one machine. First time:
+#   cd docker && sh make-env.sh api.example.com media.example.com
+#   docker compose up -d --build
+# Both names must already point at this machine, Caddy gets their HTTPS certificates itself.
+# The data is in the volumes below: never run `docker compose down -v`.
+#
+# There is one api container and no separate worker on purpose: the api also runs the background
+# jobs, and it keeps the live data in memory (see backend/src/database/persistent-store.ts).
 
 services:
-  # ============================================================================
-  # Relational Database: PostgreSQL 16
-  # ============================================================================
   postgres:
     image: postgres:16-alpine
-    container_name: my_editor_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgrespassword
+      POSTGRES_USER: my_editor
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make-env.sh first}
       POSTGRES_DB: my_editor_db
-    ports:
-      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ../backend/src/database/schema.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d my_editor_db"]
+      test: ["CMD-SHELL", "pg_isready -U my_editor -d my_editor_db"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # ============================================================================
-  # In-Memory Cache & Message Broker: Redis 7
-  # ============================================================================
   redis:
     image: redis:7-alpine
-    container_name: my_editor_redis
     restart: unless-stopped
-    ports:
-      - "6379:6379"
+    command: redis-server --appendonly yes
     volumes:
       - redis_data:/data
     healthcheck:
@@ -40,105 +35,88 @@ services:
       timeout: 5s
       retries: 5
 
-  # ============================================================================
-  # S3 Compatible Object Storage: MinIO
-  # ============================================================================
   minio:
     image: minio/minio:RELEASE.2024-05-10T01-41-38Z
-    container_name: my_editor_minio
     restart: unless-stopped
-    command: server /data --console-address ":9001"
+    command: server /data
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadminpassword
-    ports:
-      - "9000:9000"
-      - "9001:9001"
+      MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY:?run make-env.sh first}
+      MINIO_ROOT_PASSWORD: ${STORAGE_SECRET_KEY:?run make-env.sh first}
     volumes:
       - minio_data:/data
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ["CMD", "mc", "ready", "local"]
       interval: 15s
       timeout: 5s
-      retries: 3
+      retries: 5
 
-  # Auto-create MinIO bucket on startup
+  # Makes the bucket. Users' files stay private, only the shared creative assets can be read by anybody.
   minio-init:
     image: minio/mc:latest
+    environment:
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY}
     depends_on:
       minio:
         condition: service_healthy
-    entrypoint: >
-      /bin/sh -c "
-      /usr/bin/mc alias set local http://minio:9000 minioadmin minioadminpassword;
-      /usr/bin/mc mb --ignore-existing local/my-editor-assets;
-      /usr/bin/mc anonymous set public local/my-editor-assets;
-      exit 0;
-      "
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        mc alias set local http://minio:9000 "$$STORAGE_ACCESS_KEY" "$$STORAGE_SECRET_KEY"
+        mc mb --ignore-existing local/my-editor-assets
+        mc anonymous set download local/my-editor-assets/assets
 
-  # ============================================================================
-  # Fastify API Service
-  # ============================================================================
   api:
     build:
       context: ..
       dockerfile: docker/Dockerfile.api
-    container_name: my_editor_api
     restart: unless-stopped
-    ports:
-      - "4000:4000"
+    stop_grace_period: 30s
+    env_file: .env
     environment:
       NODE_ENV: production
       PORT: 4000
       HOST: 0.0.0.0
-      DATABASE_URL: postgresql://postgres:postgrespassword@postgres:5432/my_editor_db
+      TRUST_PROXY: "true"
+      RATE_LIMIT_MAX: 300
+      CORS_ORIGINS: https://${API_DOMAIN:?run make-env.sh first}
+      DATABASE_URL: postgresql://my_editor:${POSTGRES_PASSWORD}@postgres:5432/my_editor_db
       REDIS_URL: redis://redis:6379
       STORAGE_DRIVER: s3
-      STORAGE_ENDPOINT: http://minio:9000
+      # The public name, because phones upload and download with links signed for it
+      STORAGE_ENDPOINT: https://${MEDIA_DOMAIN:?run make-env.sh first}
       STORAGE_BUCKET: my-editor-assets
-      STORAGE_ACCESS_KEY: minioadmin
-      STORAGE_SECRET_KEY: minioadminpassword
       STORAGE_FORCE_PATH_STYLE: "true"
-      STORAGE_PUBLIC_URL_PREFIX: http://localhost:9000/my-editor-assets
-      JWT_SECRET: production-grade-secret-key-replace-in-env
-      JWT_REFRESH_SECRET: production-grade-refresh-key-replace-in-env
-      AI_DEFAULT_PROVIDER: mock
+      STORAGE_PUBLIC_URL_PREFIX: https://${MEDIA_DOMAIN}/my-editor-assets
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-      minio:
-        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
 
-  # ============================================================================
-  # Background Media & AI Worker Service
-  # ============================================================================
-  worker:
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile.worker
-    container_name: my_editor_worker
+  # HTTPS in front of the api and the files, the only door to the internet
+  caddy:
+    image: caddy:2-alpine
     restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
     environment:
-      NODE_ENV: production
-      DATABASE_URL: postgresql://postgres:postgrespassword@postgres:5432/my_editor_db
-      REDIS_URL: redis://redis:6379
-      STORAGE_DRIVER: s3
-      STORAGE_ENDPOINT: http://minio:9000
-      STORAGE_BUCKET: my-editor-assets
-      STORAGE_ACCESS_KEY: minioadmin
-      STORAGE_SECRET_KEY: minioadminpassword
-      STORAGE_FORCE_PATH_STYLE: "true"
-      STORAGE_PUBLIC_URL_PREFIX: http://localhost:9000/my-editor-assets
-      WORKER_CONCURRENCY: 4
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+      API_DOMAIN: ${API_DOMAIN}
+      MEDIA_DOMAIN: ${MEDIA_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    networks:
+      default:
+        aliases:
+          - ${MEDIA_DOMAIN}
 
 volumes:
   postgres_data:
   redis_data:
   minio_data:
+  caddy_data:

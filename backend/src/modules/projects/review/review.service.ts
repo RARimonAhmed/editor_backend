@@ -13,10 +13,11 @@ import { collaborationManager } from '../../collaboration/collaboration.manager.
 import { NotFoundError, ForbiddenError, ValidationError } from '../../../core/errors.js';
 import { logger } from '../../../core/logger.js';
 import { realtimeService } from '../../realtime/realtime.service.js';
+import { PersistentMap } from '../../../database/persistent-store.js';
 
 // In-memory repositories for high-speed retrieval and unit tests
-export const mockSnapshots = new Map<string, ProjectVersionSnapshot>();
-export const mockComments = new Map<string, ProjectComment>();
+export const mockSnapshots = new PersistentMap<ProjectVersionSnapshot>('projects.snapshots', [], { scan: false });
+export const mockComments = new PersistentMap<ProjectComment>('projects.comments');
 
 export class ReviewService {
   // ============================================================================

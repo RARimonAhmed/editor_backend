@@ -2,8 +2,9 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../../database/client.js';
 import { EditorCommandPlan } from './copilot.types.js';
 import { logger } from '../../../core/logger.js';
+import { PersistentMap } from '../../../database/persistent-store.js';
 
-export const mockCopilotPlans = new Map<string, EditorCommandPlan>();
+export const mockCopilotPlans = new PersistentMap<EditorCommandPlan>('ai.copilotPlans');
 
 export class CopilotStore {
   /**

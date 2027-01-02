@@ -1,3 +1,4 @@
+import { adminApiKey } from '../src/config/env.js';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import crypto from 'crypto';
 import { FastifyInstance } from 'fastify';
@@ -122,10 +123,15 @@ describe('External Provider Webhook Ingestion Engine', () => {
       deadLetteredAt: new Date().toISOString(),
     });
 
+    // Not for everybody
+    expect((await app.inject({ method: 'GET', url: '/v1/webhooks/dead-letter' })).statusCode).toBe(403);
+    const headers = { 'x-admin-key': adminApiKey()! };
+
     // Inspect DLQ
     const resList = await app.inject({
       method: 'GET',
       url: '/v1/webhooks/dead-letter',
+      headers,
     });
     expect(resList.statusCode).toBe(200);
     const listBody = JSON.parse(resList.body);
@@ -136,6 +142,7 @@ describe('External Provider Webhook Ingestion Engine', () => {
     const resRetry = await app.inject({
       method: 'POST',
       url: `/v1/webhooks/dead-letter/${dlqId}/retry`,
+      headers,
     });
     expect(resRetry.statusCode).toBe(200);
     const retryBody = JSON.parse(resRetry.body);

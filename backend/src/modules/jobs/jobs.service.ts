@@ -4,8 +4,9 @@ import { jobQueue } from '../../services/queue/index.js';
 import { db } from '../../database/client.js';
 import { NotFoundError, ForbiddenError } from '../../core/errors.js';
 import { logger } from '../../core/logger.js';
+import { PersistentMap } from '../../database/persistent-store.js';
 
-export const mockJobs = new Map<string, MediaJob>();
+export const mockJobs = new PersistentMap<MediaJob>('jobs.media');
 
 export class JobsService {
   getJobInternal(id: string): MediaJob | undefined {

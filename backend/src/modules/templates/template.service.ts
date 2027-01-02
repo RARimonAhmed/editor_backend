@@ -9,9 +9,10 @@ import {
   UseTemplateInput,
   TemplatePlaceholder,
 } from './template.types.js';
+import { PersistentMap, PersistentSet } from '../../database/persistent-store.js';
 
-export const mockTemplates = new Map<string, Template>();
-export const mockTemplateFavorites = new Set<string>(); // "userId:templateId"
+export const mockTemplates = new PersistentMap<Template>('creative.templates');
+export const mockTemplateFavorites = new PersistentSet('creative.templateFavorites'); // "userId:templateId"
 
 export class TemplateService {
   constructor() {

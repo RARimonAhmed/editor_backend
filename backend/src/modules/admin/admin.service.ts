@@ -60,9 +60,10 @@ import { redisService } from '../../services/redis/index.js';
 import { db } from '../../database/client.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../core/errors.js';
 import { logger } from '../../core/logger.js';
+import { PersistentMap, persistentList } from '../../database/persistent-store.js';
 
 // In-memory audit log ledger with realistic security events
-export const mockAuditLogs: AdminAuditLogEntry[] = [
+export const mockAuditLogs = persistentList<AdminAuditLogEntry>('admin.auditLog', 'last', [
   {
     id: 'aud_seed_001',
     action: 'ADMIN_LOGIN_SUCCESS',
@@ -133,7 +134,7 @@ export const mockAuditLogs: AdminAuditLogEntry[] = [
     timestamp: new Date(Date.now() - 3600000 * 2).toISOString(),
     details: { snapshotId: 'snp_admin_emergency_01', description: 'Pre-maintenance milestone backup' },
   },
-];
+]);
 
 // In-memory collaboration comments
 export const mockComments: AdminCommentView[] = [
@@ -3581,7 +3582,7 @@ export class AdminService {
 }
 
 // In-Memory Seed Storage for Creative Content Admin Studio
-export const mockAdminCreativeAssets = new Map<string, AdminCreativeAssetView>([
+export const mockAdminCreativeAssets = new PersistentMap<AdminCreativeAssetView>('admin.assets', [
   [
     'tpl_cinematic_vlog',
     {
@@ -3650,7 +3651,7 @@ export const mockAdminCreativeAssets = new Map<string, AdminCreativeAssetView>([
   ],
 ]);
 
-export const mockAdminAiProviders = new Map<string, AdminAiProviderView>([
+export const mockAdminAiProviders = new PersistentMap<AdminAiProviderView>('admin.aiProviders', [
   [
     'gemini',
     {
@@ -3689,14 +3690,14 @@ export const mockAdminAiProviders = new Map<string, AdminAiProviderView>([
   ],
 ]);
 
-export const mockAdminFeatureFlags = new Map<string, AdminFeatureFlagView>([
+export const mockAdminFeatureFlags = new PersistentMap<AdminFeatureFlagView>('admin.featureFlags', [
   ['multi_track_audio', { key: 'multi_track_audio', name: 'Multi-Track Audio Mixing', description: 'Enable 16-channel audio mixing with EQ/compression', enabled: true, rolloutPercentage: 100, allowedRoles: ['*'], updatedAt: '2026-09-01T00:00:00.000Z' }],
   ['ai_smart_crop', { key: 'ai_smart_crop', name: 'AI Smart Crop & Reframe', description: 'Subject-aware 9:16 vertical reframing', enabled: true, rolloutPercentage: 100, allowedRoles: ['*'], updatedAt: '2026-09-01T00:00:00.000Z' }],
   ['prores_cinema_master', { key: 'prores_cinema_master', name: 'ProRes 422 HQ Export', description: 'Broadcast ProRes 422 HQ rendering', enabled: true, rolloutPercentage: 100, allowedRoles: ['PRO', 'STUDIO'], updatedAt: '2026-09-01T00:00:00.000Z' }],
   ['multicam_sync', { key: 'multicam_sync', name: 'Multicam Audio Sync', description: 'Automated waveform-correlated multicam alignment', enabled: true, rolloutPercentage: 100, allowedRoles: ['*'], updatedAt: '2026-09-01T00:00:00.000Z' }],
 ]);
 
-export const mockAdminReports = new Map<string, AdminReportView>([
+export const mockAdminReports = new PersistentMap<AdminReportView>('admin.reports', [
   [
     'rep_demo_001',
     {

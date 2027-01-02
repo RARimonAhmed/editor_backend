@@ -17,9 +17,10 @@ import { aiGatewayService } from '../../ai/ai-gateway.service.js';
 import { db } from '../../../database/client.js';
 import { NotFoundError, ForbiddenError, ValidationError } from '../../../core/errors.js';
 import { logger } from '../../../core/logger.js';
+import { PersistentMap } from '../../../database/persistent-store.js';
 
 // In-memory intelligence store
-const mockIntelligenceStore = new Map<string, MediaIntelligenceMetadata>();
+const mockIntelligenceStore = new PersistentMap<MediaIntelligenceMetadata>('media.intelligence');
 
 export class MediaIntelligenceService {
   /**

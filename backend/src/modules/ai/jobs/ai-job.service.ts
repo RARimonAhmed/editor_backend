@@ -14,13 +14,14 @@ import { jobQueue } from '../../../services/queue/index.js';
 import { db } from '../../../database/client.js';
 import { NotFoundError, ForbiddenError, ValidationError } from '../../../core/errors.js';
 import { logger } from '../../../core/logger.js';
+import { PersistentMap } from '../../../database/persistent-store.js';
 
 // In-memory job repository for high-performance retrieval and test isolation
-export const mockAIJobs = new Map<string, AIJobRecord>();
+export const mockAIJobs = new PersistentMap<AIJobRecord>('ai.jobs');
 // Key: `${userId}:${idempotencyKey}` -> jobId
-const idempotencyKeyMap = new Map<string, string>();
+const idempotencyKeyMap = new PersistentMap<string>('ai.jobKeys');
 // Key: `${userId}:${type}:${fingerprint}` -> jobId for active deduplication
-const activeFingerprintMap = new Map<string, string>();
+const activeFingerprintMap = new PersistentMap<string>('ai.activeJobs');
 
 export class AIJobService {
   /**

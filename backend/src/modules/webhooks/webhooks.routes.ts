@@ -1,4 +1,5 @@
 import { FastifyInstance } from 'fastify';
+import { requireAdmin } from '../admin/admin.routes.js';
 import { webhooksController } from './webhooks.controller.js';
 
 export async function webhooksRoutes(fastify: FastifyInstance) {
@@ -45,6 +46,7 @@ export async function webhooksRoutes(fastify: FastifyInstance) {
   fastify.get(
     '/dead-letter',
     {
+      preHandler: [requireAdmin],
       schema: {
         description: 'Inspect webhooks in Dead-Letter Queue (DLQ)',
         tags: ['Webhooks'],
@@ -56,6 +58,7 @@ export async function webhooksRoutes(fastify: FastifyInstance) {
   fastify.post(
     '/dead-letter/:id/retry',
     {
+      preHandler: [requireAdmin],
       schema: {
         description: 'Retry a failed webhook from Dead-Letter Queue',
         tags: ['Webhooks'],

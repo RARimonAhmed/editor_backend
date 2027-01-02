@@ -48,7 +48,7 @@ export class CopilotController {
 
     const plan = await copilotService.generateCommandPlan(userId, parseResult.data);
 
-    reply.status(200).send(createSuccessResponse(plan));
+    return reply.status(200).send(createSuccessResponse(plan));
   }
 
   /**
@@ -60,7 +60,7 @@ export class CopilotController {
     const { planId } = request.params as { planId: string };
 
     const plan = await copilotService.getPlan(planId, userId);
-    reply.status(200).send(createSuccessResponse(plan));
+    return reply.status(200).send(createSuccessResponse(plan));
   }
 
   /**
@@ -80,7 +80,7 @@ export class CopilotController {
     const targetVersion = bodyCheck.success ? bodyCheck.data?.targetVersion : undefined;
 
     const appliedPlan = await copilotService.applyPlan(planId, userId, targetVersion);
-    reply.status(200).send(createSuccessResponse(appliedPlan));
+    return reply.status(200).send(createSuccessResponse(appliedPlan));
   }
 
   /**
@@ -89,7 +89,7 @@ export class CopilotController {
    */
   async getMetrics(_request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const metrics = await copilotStore.getMetrics();
-    reply.status(200).send(createSuccessResponse(metrics));
+    return reply.status(200).send(createSuccessResponse(metrics));
   }
 }
 

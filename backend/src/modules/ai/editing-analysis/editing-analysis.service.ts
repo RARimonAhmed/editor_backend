@@ -35,9 +35,10 @@ import { NotFoundError, ForbiddenError, ValidationError } from '../../../core/er
 import { logger } from '../../../core/logger.js';
 import { copilotStore } from '../copilot/copilot.store.js';
 import { EditorCommandPlan, CopilotCommand } from '../copilot/copilot.types.js';
+import { PersistentMap } from '../../../database/persistent-store.js';
 
 // In-memory analysis cache
-const mockAnalysisStore = new Map<string, AIEditingAnalysisResult>();
+const mockAnalysisStore = new PersistentMap<AIEditingAnalysisResult>('ai.analyses');
 
 const DEFAULT_FILLERS = ['um', 'uh', 'like', 'you know', 'er', 'ah', 'hmm', 'actually', 'basically'];
 const HIGHLIGHT_KEYWORDS = ['key', 'secret', 'important', 'amazing', 'game changer', 'breakthrough', 'future', 'best', 'remember', 'creative'];

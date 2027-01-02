@@ -35,7 +35,7 @@ export class EditorCommandController {
       parsed.timelineContext?.duration || 60
     );
 
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: {
         rawPrompt: parsed.prompt,
@@ -64,7 +64,7 @@ export class EditorCommandController {
       parsed.timelineDuration || 60
     );
 
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: {
         validation,
@@ -109,7 +109,7 @@ export class EditorCommandController {
       }
     );
 
-    reply.status(200).send({
+    return reply.status(200).send({
       success: true,
       data: {
         projectId: parsed.projectId,

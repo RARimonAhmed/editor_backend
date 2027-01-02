@@ -11,11 +11,12 @@ import { MockPaymentProvider } from './payment.provider.js';
 import { creditsService } from './credits.service.js';
 import { InsufficientCreditsError, ValidationError, NotFoundError } from '../../core/errors.js';
 import { logger } from '../../core/logger.js';
+import { PersistentMap, PersistentSet, persistentList } from '../../database/persistent-store.js';
 
 // In-memory repositories for reservations, usage, and webhook idempotency
-const mockReservations = new Map<string, CreditReservation>();
-const mockUsageRecords: UsageRecord[] = [];
-const processedWebhookEvents = new Set<string>();
+const mockReservations = new PersistentMap<CreditReservation>('credits.reservations');
+const mockUsageRecords = persistentList<UsageRecord>('credits.usage', 'first');
+const processedWebhookEvents = new PersistentSet('credits.paymentEvents');
 
 // Simple in-memory user mutex locks to eliminate concurrent double-spending
 const userMutexLocks = new Map<string, Promise<void>>();

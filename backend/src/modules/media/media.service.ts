@@ -30,6 +30,7 @@ import {
   MEDIA_SIZE_LIMITS,
 } from './media.schemas.js';
 import { logger } from '../../core/logger.js';
+import { PersistentMap } from '../../database/persistent-store.js';
 
 export interface MediaFolder {
   id: string;
@@ -90,8 +91,8 @@ export interface MediaAsset {
   updatedAt: string;
 }
 
-export const mockMediaFolders = new Map<string, MediaFolder>();
-export const mockMediaAssets = new Map<string, MediaAsset>();
+export const mockMediaFolders = new PersistentMap<MediaFolder>('media.folders');
+export const mockMediaAssets = new PersistentMap<MediaAsset>('media.assets');
 
 function validateFilenameSecurity(filename: string) {
   if (!filename || filename.trim().length === 0) {

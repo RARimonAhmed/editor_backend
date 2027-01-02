@@ -2,13 +2,15 @@ import { FastifyInstance } from 'fastify';
 import { v4 as uuidv4 } from 'uuid';
 import { collaborationManager } from './collaboration.manager.js';
 import { authService } from '../auth/auth.service.js';
+import { collaborationService } from './collaboration.service.js';
+import { env } from '../../config/env.js';
 import { logger } from '../../core/logger.js';
 
 export async function collaborationWsRoutes(fastify: FastifyInstance) {
   fastify.get(
     '/ws/v1/collaboration/:projectId',
     { websocket: true },
-    (connection, req) => {
+    async (connection, req) => {
       const { projectId } = req.params as { projectId: string };
       const query = req.query as { token?: string };
 
@@ -27,6 +29,11 @@ export async function collaborationWsRoutes(fastify: FastifyInstance) {
 
       const connectionId = uuidv4();
       const socket = connection.socket;
+
+      if (env.NODE_ENV === 'production' && !(await collaborationService.getUserRole(projectId, userId))) {
+        socket.close(1008, 'No access to this project');
+        return;
+      }
 
       // Join room
       collaborationManager.joinRoom({

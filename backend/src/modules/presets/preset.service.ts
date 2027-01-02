@@ -10,8 +10,9 @@ import {
 import { NotFoundError, ValidationError } from '../../core/errors.js';
 import { storageService } from '../../services/storage/index.js';
 import { assetValidatorService } from '../assets/asset-validator.service.js';
+import { PersistentMap } from '../../database/persistent-store.js';
 
-export const mockPresets = new Map<string, EffectPreset>();
+export const mockPresets = new PersistentMap<EffectPreset>('creative.presets');
 export const effectExecutionCache = new Map<string, { compiledFilter: string; timestamp: number }>();
 
 export const PLATFORM_RENDERER_MATRIX: Record<PlatformId, PresetRenderer[]> = {

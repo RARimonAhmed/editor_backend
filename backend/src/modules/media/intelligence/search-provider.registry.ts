@@ -1,4 +1,5 @@
 import { ISearchIndexProvider } from './search-provider.interface.js';
+import { PersistentMap } from '../../../database/persistent-store.js';
 import { MemoryVectorSearchProvider } from './memory-vector-search.provider.js';
 import { logger } from '../../../core/logger.js';
 
@@ -12,7 +13,7 @@ export class SearchProviderRegistry {
 
   constructor() {
     // Register default memory provider
-    const defaultMemoryProvider = new MemoryVectorSearchProvider();
+    const defaultMemoryProvider = new MemoryVectorSearchProvider(new PersistentMap('media.searchIndex'));
     this.registerProvider(defaultMemoryProvider);
   }
 

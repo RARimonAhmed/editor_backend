@@ -17,6 +17,7 @@ import { AppError } from './core/errors.js';
 import { createErrorResponse, createSuccessResponse } from './core/response.js';
 
 import { db } from './database/client.js';
+import { flush } from './database/persistent-store.js';
 import { redisService } from './services/redis/index.js';
 import { storageService } from './services/storage/index.js';
 import { jobQueue } from './services/queue/index.js';
@@ -66,6 +67,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       return uuidv4();
     },
     disableRequestLogging: true,
+    trustProxy: env.TRUST_PROXY ? 1 : false, // one proxy: a client cannot make up its own address
   });
 
   // Request ID logging hook
@@ -99,6 +101,17 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(sensible);
   await app.register(helmet, {
     contentSecurityPolicy: false, // Allow Swagger UI inline scripts
+  });
+
+  // Nobody is told "saved" before it is in the database
+  app.addHook('onSend', async (req, reply) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return;
+    try {
+      await flush();
+    } catch (err) {
+      logger.error({ reqId: req.id, err }, 'Saving to the database failed');
+      if (reply.statusCode < 400) throw new AppError('Your change could not be saved, please try again', 503, 'NOT_SAVED');
+    }
   });
 
   // Global Centralized Error Handler (RFC 7807 Problem Details)

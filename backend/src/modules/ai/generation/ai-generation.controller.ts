@@ -14,7 +14,7 @@ export class AIGenerationController {
     const userId = (request as any).user?.userId || (request as any).user?.id || (request.headers['x-user-id'] as string) || 'anonymous';
     const parsed = generateImageSchema.parse(request.body);
     const job = await aiGenerationService.generateImage(userId, parsed as any);
-    reply.status(202).send({
+    return reply.status(202).send({
       success: true,
       data: {
         jobId: job.id,
@@ -30,7 +30,7 @@ export class AIGenerationController {
     const userId = (request as any).user?.userId || (request as any).user?.id || (request.headers['x-user-id'] as string) || 'anonymous';
     const parsed = generateVideoSchema.parse(request.body);
     const job = await aiGenerationService.generateVideo(userId, parsed as any);
-    reply.status(202).send({
+    return reply.status(202).send({
       success: true,
       data: {
         jobId: job.id,
@@ -46,7 +46,7 @@ export class AIGenerationController {
     const userId = (request as any).user?.userId || (request as any).user?.id || (request.headers['x-user-id'] as string) || 'anonymous';
     const parsed = generateMusicSchema.parse(request.body);
     const job = await aiGenerationService.generateMusic(userId, parsed as any);
-    reply.status(202).send({
+    return reply.status(202).send({
       success: true,
       data: {
         jobId: job.id,
@@ -62,7 +62,7 @@ export class AIGenerationController {
     const userId = (request as any).user?.userId || (request as any).user?.id || (request.headers['x-user-id'] as string) || 'anonymous';
     const parsed = generateSfxSchema.parse(request.body);
     const job = await aiGenerationService.generateSfx(userId, parsed as any);
-    reply.status(202).send({
+    return reply.status(202).send({
       success: true,
       data: {
         jobId: job.id,
@@ -78,7 +78,7 @@ export class AIGenerationController {
     const userId = (request as any).user?.userId || (request as any).user?.id || (request.headers['x-user-id'] as string) || 'anonymous';
     const parsed = generateVoiceSchema.parse(request.body);
     const job = await aiGenerationService.generateVoice(userId, parsed as any);
-    reply.status(202).send({
+    return reply.status(202).send({
       success: true,
       data: {
         jobId: job.id,
@@ -94,7 +94,7 @@ export class AIGenerationController {
     const userId = (request as any).user?.userId || (request as any).user?.id || (request.headers['x-user-id'] as string) || 'anonymous';
     const parsed = generateScriptSchema.parse(request.body);
     const job = await aiGenerationService.generateScript(userId, parsed as any);
-    reply.status(202).send({
+    return reply.status(202).send({
       success: true,
       data: {
         jobId: job.id,
@@ -110,7 +110,7 @@ export class AIGenerationController {
     const userId = (request as any).user?.userId || (request as any).user?.id || (request.headers['x-user-id'] as string) || 'anonymous';
     const body = (request.body || {}) as any;
     const job = await aiGenerationService.generateBroll(userId, body);
-    reply.status(202).send({
+    return reply.status(202).send({
       success: true,
       data: {
         jobId: job.id,
@@ -126,7 +126,7 @@ export class AIGenerationController {
     const userId = (request as any).user?.userId || (request as any).user?.id || (request.headers['x-user-id'] as string) || 'anonymous';
     const body = (request.body || {}) as any;
     const job = await aiGenerationService.extendVideo(userId, body);
-    reply.status(202).send({
+    return reply.status(202).send({
       success: true,
       data: {
         jobId: job.id,
@@ -142,7 +142,7 @@ export class AIGenerationController {
     const userId = (request as any).user?.userId || (request as any).user?.id || (request.headers['x-user-id'] as string) || 'anonymous';
     const body = (request.body || {}) as any;
     const job = await aiGenerationService.extendAudio(userId, body);
-    reply.status(202).send({
+    return reply.status(202).send({
       success: true,
       data: {
         jobId: job.id,

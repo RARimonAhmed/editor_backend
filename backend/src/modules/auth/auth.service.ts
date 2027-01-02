@@ -21,6 +21,7 @@ import {
 } from './auth.schemas.js';
 import { oauthRegistry, GoogleOAuthProvider, AppleOAuthProvider } from './providers/index.js';
 import { logger } from '../../core/logger.js';
+import { PersistentMap } from '../../database/persistent-store.js';
 
 export interface TokenPayload {
   userId: string;
@@ -64,12 +65,23 @@ interface StoredEmailVerification {
 }
 
 // In-memory repositories for local/mock/test execution
-export const mockUsers = new Map<string, User>();
-export const mockProfiles = new Map<string, Record<string, any>>();
-export const mockSessions = new Map<string, StoredSession>();
+export const mockUsers = new PersistentMap<User>('auth.users');
+export const mockProfiles = new PersistentMap<Record<string, any>>('auth.profiles');
+export const mockSessions = new PersistentMap<StoredSession>('auth.sessions', [], {
+  revive: (s) => ({
+    ...s,
+    rotatedTokens: new Set(s.rotatedTokens),
+    expiresAt: new Date(s.expiresAt),
+    createdAt: new Date(s.createdAt),
+    updatedAt: new Date(s.updatedAt),
+  }),
+});
 const mockPasswordResets = new Map<string, StoredPasswordReset>();
 const mockEmailVerifications = new Map<string, StoredEmailVerification>();
 const mockFailedLogins = new Map<string, { count: number; lockedUntil?: number }>();
+
+/** Session id in the tokens given for the admin API key. */
+export const ADMIN_KEY_SESSION = 'session_admin_master';
 
 export class AuthService {
   constructor() {
@@ -219,6 +231,12 @@ export class AuthService {
     input: OAuthLoginInput,
     clientInfo?: { ip?: string; userAgent?: string }
   ): Promise<{ user: UserProfile; tokens: AuthTokens }> {
+    // shortcut: the providers read the token without checking Google's or Apple's signature, so anybody could
+    // log in as anybody. Closed in production until they verify it with a client id.
+    if (env.NODE_ENV === 'production') {
+      throw new ValidationError('Google and Apple login are not available on this server');
+    }
+
     const provider = oauthRegistry.get(providerName);
     if (!provider) {
       throw new ValidationError(`Unsupported OAuth provider: ${providerName}`);
@@ -363,7 +381,8 @@ export class AuthService {
 
   isSessionActive(sessionId: string): boolean {
     const session = mockSessions.get(sessionId);
-    if (!session) return true; // fallback for test tokens
+    // Logins are kept over a restart, so in production an unknown one is not ours. The admin key has no session.
+    if (!session) return env.NODE_ENV !== 'production' || sessionId === ADMIN_KEY_SESSION;
     if (session.isRevoked) return false;
     if (new Date() > session.expiresAt) return false;
     return true;

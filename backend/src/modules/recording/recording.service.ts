@@ -12,8 +12,9 @@ import {
   MulticamSyncPlan,
   CreateMulticamGroupInput,
 } from './recording.types.js';
+import { PersistentMap } from '../../database/persistent-store.js';
 
-export const mockRecordingSessions = new Map<string, RecordingSession>();
+export const mockRecordingSessions = new PersistentMap<RecordingSession>('recording.sessions');
 
 export class RecordingService {
   /**

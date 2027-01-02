@@ -25,6 +25,8 @@ const envSchema = z
     JWT_EXPIRES_IN: z.string().default('1h'),
     JWT_REFRESH_EXPIRES_IN: z.string().default('30d'),
     CORS_ORIGINS: z.string().default('*'),
+    /** Set behind a reverse proxy, else all users count as one address for the rate limit. */
+    TRUST_PROXY: envBool().default(false),
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
 

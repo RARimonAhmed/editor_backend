@@ -32,9 +32,10 @@ import { collaborationManager } from '../../collaboration/collaboration.manager.
 import { NotFoundError, ForbiddenError, ValidationError } from '../../../core/errors.js';
 import { logger } from '../../../core/logger.js';
 import { TimelineTrack, TimelineClip } from '../../projects/projects.schemas.js';
+import { PersistentMap } from '../../../database/persistent-store.js';
 
 // In-memory plan store
-const mockOrchestrationStore = new Map<string, EditorCommandPlan>();
+const mockOrchestrationStore = new PersistentMap<EditorCommandPlan>('ai.orchestrations');
 
 // Keywords that indicate strong hook, punchline, or viral emotional climax
 const VIRAL_HOOK_KEYWORDS = [

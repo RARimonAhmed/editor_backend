@@ -704,6 +704,9 @@ export class RenderWorkerService {
    * Loads render job from database or cache
    */
   private async loadRenderJob(id: string): Promise<RenderJob | null> {
+    const kept = mockRenderJobs.get(id);
+    if (kept) return kept;
+
     try {
       if (await db.isHealthy()) {
         const res = await db.query('SELECT * FROM render_jobs WHERE id = $1 LIMIT 1;', [id]);
@@ -739,7 +742,7 @@ export class RenderWorkerService {
       }
     } catch {}
 
-    return mockRenderJobs.get(id) || null;
+    return null;
   }
 
   /**

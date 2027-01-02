@@ -2,6 +2,8 @@ import { buildApp } from './app.js';
 import { env } from './config/env.js';
 import { logger } from './core/logger.js';
 import { db } from './database/client.js';
+import { runMigrations } from './database/migrate.js';
+import { startPersistence, stopPersistence } from './database/persistent-store.js';
 import { redisService } from './services/redis/index.js';
 import { jobQueue } from './services/queue/index.js';
 
@@ -15,6 +17,7 @@ async function startServer() {
       }
       logger.warn('Database connection check failed during startup; continuing in dev/fallback mode.');
     } else {
+      if (env.NODE_ENV === 'production') await runMigrations();
       const migrationResult = await db.verifyMigrations();
       if (!migrationResult.verified) {
         const msg = `Database migration verification failed: ${migrationResult.pendingCount} pending migrations (${migrationResult.pending.join(', ')})`;
@@ -25,6 +28,7 @@ async function startServer() {
       } else {
         logger.info({ appliedCount: migrationResult.appliedCount }, 'Database migrations verified successfully');
       }
+      await startPersistence();
     }
 
     const app = await buildApp();
@@ -54,6 +58,9 @@ async function startServer() {
           // 2. Close queue workers and producers
           await jobQueue.close();
           logger.info('Job queues and workers closed');
+
+          await stopPersistence();
+          logger.info('Last changes saved');
 
           // 3. Close Redis connection
           await redisService.close();

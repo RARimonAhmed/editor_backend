@@ -45,6 +45,7 @@ export class StorageLifecycleService {
             deletedRenders++;
             job.outputObject = null;
             job.errorMessage = 'Render output expired and purged by storage lifecycle policy';
+            mockRenderJobs.set(id, job);
             logger.info({ renderJobId: id }, 'Purged expired render output');
           } catch (err) {
             logger.warn({ err, renderJobId: id }, 'Failed to delete expired render object');

@@ -1,7 +1,7 @@
 import { adminApiKey } from '../../config/env.js';
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { adminService } from './admin.service.js';
-import { authService } from '../auth/auth.service.js';
+import { authService, ADMIN_KEY_SESSION } from '../auth/auth.service.js';
 import { createSuccessResponse } from '../../core/response.js';
 import { AuthenticationError, ForbiddenError } from '../../core/errors.js';
 import { copilotStore } from '../ai/copilot/copilot.store.js';
@@ -388,7 +388,7 @@ export class AdminController {
       };
       const token = authService.signAccessToken({
         userId: adminUser.id,
-        sessionId: 'session_admin_master',
+        sessionId: ADMIN_KEY_SESSION,
         email: adminUser.email,
         role: adminUser.role as any,
       });

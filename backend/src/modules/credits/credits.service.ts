@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../database/client.js';
 import { InsufficientCreditsError } from '../../core/errors.js';
 import { logger } from '../../core/logger.js';
+import { PersistentMap, persistentList } from '../../database/persistent-store.js';
 
 export interface CreditTransaction {
   id: string;
@@ -14,8 +15,8 @@ export interface CreditTransaction {
 }
 
 // In-memory credit store for mock / standalone dev
-export const mockCreditBalances = new Map<string, number>();
-export const mockCreditLedger: CreditTransaction[] = [];
+export const mockCreditBalances = new PersistentMap<number>('credits.balances');
+export const mockCreditLedger = persistentList<CreditTransaction>('credits.ledger', 'first');
 
 export class CreditsService {
   async getBalance(userId: string): Promise<number> {

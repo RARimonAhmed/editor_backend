@@ -12,6 +12,7 @@ import {
   DownloadHistoryRecord,
   ProjectArchiveBundle,
 } from './export.types.js';
+import { PersistentMap, persistentList } from '../../../database/persistent-store.js';
 
 export const BUILT_IN_EXPORT_PRESETS: ExportPresetDefinition[] = [
   {
@@ -144,9 +145,9 @@ export const BUILT_IN_EXPORT_PRESETS: ExportPresetDefinition[] = [
   },
 ];
 
-export const mockCustomPresets = new Map<string, ExportPresetDefinition>();
-export const mockBatchJobs = new Map<string, BatchRenderJob>();
-export const mockDownloadHistory: DownloadHistoryRecord[] = [];
+export const mockCustomPresets = new PersistentMap<ExportPresetDefinition>('exports.presets');
+export const mockBatchJobs = new PersistentMap<BatchRenderJob>('exports.batches');
+export const mockDownloadHistory = persistentList<DownloadHistoryRecord>('exports.downloads', 'first');
 
 export class ExportService {
   /**

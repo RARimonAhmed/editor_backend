@@ -21,6 +21,7 @@ export class MockPaymentProvider implements IPaymentProvider {
 
   verifyWebhookSignature(_rawBody: string, signature: string): boolean {
     // In test/mock mode, signature 'sig_mock_valid' or non-empty signature is considered valid
+    if (env.NODE_ENV === 'production') return false; // would give credits to anybody
     return signature === 'sig_mock_valid' || Boolean(signature && signature.length > 5);
   }
 
@@ -35,7 +36,7 @@ export class StripePaymentProvider implements IPaymentProvider {
   private webhookSecret: string;
 
   constructor(secret?: string) {
-    this.webhookSecret = secret || env.STRIPE_WEBHOOK_SECRET || 'whsec_test_secret';
+    this.webhookSecret = secret || env.STRIPE_WEBHOOK_SECRET || (env.NODE_ENV === 'production' ? '' : 'whsec_test_secret');
   }
 
   async createCheckoutSession(userId: string, userEmail: string, planId: string): Promise<CheckoutSession> {
@@ -58,7 +59,7 @@ export class StripePaymentProvider implements IPaymentProvider {
       return crypto.timingSafeEqual(Buffer.from(sigHash), Buffer.from(expectedHmac));
     } catch {
       // Timing safe fallback for test mode
-      return signature === 'whsec_mock_valid';
+      return env.NODE_ENV !== 'production' && signature === 'whsec_mock_valid';
     }
   }
 

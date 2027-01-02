@@ -32,9 +32,9 @@ export async function catalogRoutes(fastify: FastifyInstance, options: { service
 
   fastify.get<{ Params: { id: string } }>('/:id', async (request) => createSuccessResponse(service.get(request.params.id)));
 
-  fastify.post('/', { preHandler: requireAdmin }, async (request, reply) =>
-    reply.status(201).send(createSuccessResponse(service.save(request.body)))
-  );
+  fastify.post('/', { preHandler: requireAdmin }, async (request, reply) => {
+    return reply.status(201).send(createSuccessResponse(service.save(request.body)));
+  });
 
   fastify.delete<{ Params: { id: string } }>('/:id', { preHandler: requireAdmin }, async (request, reply) => {
     service.remove(request.params.id);

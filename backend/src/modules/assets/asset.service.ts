@@ -15,8 +15,9 @@ import {
   MotionGraphicsFormat,
 } from './asset.types.js';
 import { assetValidatorService } from './asset-validator.service.js';
+import { PersistentMap } from '../../database/persistent-store.js';
 
-export const mockCreativeAssets = new Map<string, CreativeAsset>();
+export const mockCreativeAssets = new PersistentMap<CreativeAsset>('creative.assets');
 
 export class AssetService {
   /**

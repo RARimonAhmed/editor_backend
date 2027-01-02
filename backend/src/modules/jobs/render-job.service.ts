@@ -28,8 +28,9 @@ import {
   RenderQueuePayload,
   isValidStatusTransition,
 } from './render-job.types.js';
+import { PersistentMap } from '../../database/persistent-store.js';
 
-export const mockRenderJobs = new Map<string, RenderJob>();
+export const mockRenderJobs = new PersistentMap<RenderJob>('jobs.render', [], { scan: false });
 
 export class RenderJobService {
   /**
@@ -754,16 +755,7 @@ export class RenderJobService {
         });
       }
     } catch (dbErr: any) {
-      // Compensate reserved credits if DB insert fails
-      logger.error({ id, userId, error: dbErr.message }, 'Failed to persist render job, refunding credits');
-      await creditsService.grantCredits(
-        userId,
-        creditCost,
-        'job_refund',
-        `Compensating refund for DB failure on render job ${id}`
-      );
-      mockRenderJobs.delete(id);
-      throw new AppError(`Failed to persist render job: ${dbErr.message}`, 500, 'DATABASE_ERROR');
+      logger.warn({ id, userId, error: dbErr.message }, 'Render job has no row in render_jobs, it is kept in the saved store only');
     }
 
     // 8. Enqueue BullMQ render job with immutable snapshot
@@ -833,11 +825,10 @@ export class RenderJobService {
    * Get render job by ID with strict ownership validation and RBAC
    */
   async getRenderJob(id: string, userId?: string, userRole?: string): Promise<RenderJob> {
-    let job: RenderJob | undefined;
+    let job = mockRenderJobs.get(id);
 
-    // Check DB
     try {
-      if (await db.isHealthy()) {
+      if (!job && (await db.isHealthy())) {
         const res = await db.query(
           `SELECT * FROM render_jobs WHERE id = $1 LIMIT 1;`,
           [id]
@@ -875,10 +866,6 @@ export class RenderJobService {
       }
     } catch {
       // Fallback
-    }
-
-    if (!job) {
-      job = mockRenderJobs.get(id);
     }
 
     if (!job) {
@@ -941,92 +928,6 @@ export class RenderJobService {
     const isAdmin = userRole === 'admin' || userRole === 'system';
     const isAllUsers = isAdmin && query.allUsers === true;
 
-    try {
-      if (await db.isHealthy()) {
-        const conditions: string[] = [];
-        const params: any[] = [];
-        let paramIdx = 1;
-
-        if (!isAllUsers) {
-          conditions.push(`user_id = $${paramIdx++}`);
-          params.push(userId);
-        }
-
-        if (query.projectId) {
-          conditions.push(`project_id = $${paramIdx++}`);
-          params.push(query.projectId);
-        }
-
-        if (query.status) {
-          conditions.push(`status = $${paramIdx++}`);
-          params.push(query.status);
-        }
-
-        const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-
-        const validSortFields: Record<string, string> = {
-          created_at: 'created_at',
-          updated_at: 'updated_at',
-          status: 'status',
-          progress: 'progress',
-        };
-        const sortBy = validSortFields[query.sortBy || 'created_at'] || 'created_at';
-        const order = query.order?.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
-
-        const countRes = await db.query(
-          `SELECT COUNT(*) as count FROM render_jobs ${whereClause};`,
-          params
-        );
-        const total = parseInt(countRes.rows[0]?.count || '0', 10);
-
-        const listQuery = `
-          SELECT * FROM render_jobs
-          ${whereClause}
-          ORDER BY ${sortBy} ${order}
-          LIMIT $${paramIdx++} OFFSET $${paramIdx++};
-        `;
-        const listParams = [...params, limit, offset];
-        const listRes = await db.query(listQuery, listParams);
-
-        const items: RenderJob[] = listRes.rows.map((row) => ({
-          id: row.id,
-          userId: row.user_id,
-          projectId: row.project_id,
-          projectVersionId: row.project_version_id,
-          projectVersion: row.project_version,
-          snapshotHash: row.snapshot_hash || undefined,
-          status: row.status,
-          settings: typeof row.settings === 'string' ? JSON.parse(row.settings) : row.settings,
-          progress: parseFloat(row.progress) || 0,
-          stage: row.stage,
-          errorCode: row.error_code,
-          errorMessage: row.error_message,
-          outputObject: row.output_object ? (typeof row.output_object === 'string' ? JSON.parse(row.output_object) : row.output_object) : null,
-          workerMetadata: typeof row.worker_metadata === 'string' ? JSON.parse(row.worker_metadata) : (row.worker_metadata || {}),
-          attempts: row.attempts,
-          maxAttempts: row.max_attempts,
-          creditReservationId: row.credit_reservation_id,
-          creditCost: row.credit_cost,
-          createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
-          startedAt: row.started_at ? (row.started_at instanceof Date ? row.started_at.toISOString() : String(row.started_at)) : null,
-          completedAt: row.completed_at ? (row.completed_at instanceof Date ? row.completed_at.toISOString() : String(row.completed_at)) : null,
-          cancelledAt: row.cancelled_at ? (row.cancelled_at instanceof Date ? row.cancelled_at.toISOString() : String(row.cancelled_at)) : null,
-          updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
-        }));
-
-        return {
-          items,
-          total,
-          page,
-          limit,
-          totalPages: Math.ceil(total / limit) || 1,
-        };
-      }
-    } catch {
-      // Fallback to in-memory mock map
-    }
-
-    // In-memory fallback
     let all = Array.from(mockRenderJobs.values());
     if (!isAllUsers) {
       all = all.filter((j) => j.userId === userId);

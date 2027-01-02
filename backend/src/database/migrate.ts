@@ -63,18 +63,14 @@ export async function runMigrations() {
       const sql = fs.readFileSync(filePath, 'utf8');
       const checksum = crypto.createHash('sha256').update(sql).digest('hex');
 
-      await db.query('BEGIN');
       try {
-        await db.query(sql);
-        await db.query(
-          'INSERT INTO _schema_migrations (name, checksum) VALUES ($1, $2);',
-          [file, checksum]
-        );
-        await db.query('COMMIT');
+        await db.transaction(async (client) => {
+          await client.query(sql);
+          await client.query('INSERT INTO _schema_migrations (name, checksum) VALUES ($1, $2);', [file, checksum]);
+        });
         appliedCount++;
         logger.info({ migration: file }, `✅ Successfully applied migration: ${file}`);
       } catch (migrationError) {
-        await db.query('ROLLBACK');
         logger.error({ migration: file, error: migrationError }, `❌ Migration failed, rolled back: ${file}`);
         throw migrationError;
       }
