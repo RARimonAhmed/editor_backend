@@ -77,9 +77,9 @@ export class AuthService {
     oauthRegistry.register(new GoogleOAuthProvider());
     oauthRegistry.register(new AppleOAuthProvider());
 
-    // Seed default administrator for admin console if not present
+    // Seed default administrator for admin console if not present. Its password is in the source, so never in production: use ADMIN_API_KEY there.
     const defaultAdminEmail = 'admin@techxayan.com';
-    if (!Array.from(mockUsers.values()).some((u) => u.email === defaultAdminEmail)) {
+    if (env.NODE_ENV !== 'production' && !Array.from(mockUsers.values()).some((u) => u.email === defaultAdminEmail)) {
       const adminId = 'admin_super_master';
       const passwordHash = bcrypt.hashSync('Admin123!', 10);
       const now = new Date().toISOString();
